@@ -8,3 +8,8 @@ ruff>=0.6
 langgraph>=0.2
 sqlglot>=25.0
 openai>=1.40
+
+# M3 工作台：SSE 服务与接口测试
+fastapi>=0.110
+uvicorn>=0.29
+httpx>=0.27

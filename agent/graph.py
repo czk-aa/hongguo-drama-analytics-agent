@@ -475,16 +475,18 @@ class AnalysisAgent:
         return "\n".join(lines)
 
     # ---------------- 对外 ----------------
+    def init_state(self, question: str) -> AgentState:
+        """构造起始状态。SSE 工作台需要它来调用 graph.stream。"""
+        return {
+            "question": question,
+            "today": self.today,
+            "trace_id": uuid.uuid4().hex[:12],
+            "errors": [],
+            "attempts": 0,
+        }
+
     def ask(self, question: str) -> AgentState:
-        return self.graph.invoke(
-            {
-                "question": question,
-                "today": self.today,
-                "trace_id": uuid.uuid4().hex[:12],
-                "errors": [],
-                "attempts": 0,
-            }
-        )
+        return self.graph.invoke(self.init_state(question))
 
     def close(self) -> None:
         self.con.close()

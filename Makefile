@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate agent eval test lint ci
+.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate agent web eval test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -23,6 +23,7 @@ help:  ## 显示可用命令
 	@echo "snapshot  打印核心指标快照"
 	@echo "validate  校验指标字典"
 	@echo "agent     自然语言问数（Agent，示例 q=\"最近7天各渠道的完播率\"）"
+	@echo "web       启动对话工作台 http://127.0.0.1:8000"
 	@echo "eval      跑 Golden Set 评测"
 	@echo "test      运行测试"
 	@echo "lint      代码风格检查"
@@ -80,6 +81,9 @@ validate:  ## 校验指标字典
 
 agent:  ## 自然语言问数：make agent q="最近7天各渠道的完播率"
 	python -m agent.cli --lake data/lake "$(q)"
+
+web:  ## 启动对话工作台（SSE + 图表 + SQL 溯源）
+	python -m api.server --lake data/lake --port 8000
 
 eval:  ## Golden Set 评测（无密钥时临时取数用例自动跳过）
 	python -m eval.run_eval --lake data/lake
