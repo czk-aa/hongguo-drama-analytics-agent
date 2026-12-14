@@ -1,0 +1,221 @@
+version: 1
+comment: ODS 接入契约：真实数据导出后按本契约校验并落湖。字段名与类型必须一致，dt 为分区列（维表无分区）。
+tables:
+  ods_ad_exposure:
+    description: 广告曝光与点击明细
+    partition: dt
+    primary_key:
+    - exposure_id
+    required:
+    - exposure_id
+    - dt
+    columns:
+      exposure_id: string
+      user_id: int
+      channel_id: int
+      event_time: datetime
+      is_click: int
+      revenue_cny: float
+      dt: date
+  ods_campaign_cost:
+    description: 投放计划日消耗
+    partition: dt
+    primary_key:
+    - dt
+    - campaign_id
+    - channel_id
+    required:
+    - dt
+    - campaign_id
+    - channel_id
+    columns:
+      dt: date
+      channel_id: int
+      campaign_id: int
+      spend_cny: float
+      new_pay_user_cnt: int
+      revenue_cny: float
+  ods_channel:
+    description: 渠道维表
+    partition: null
+    primary_key:
+    - channel_id
+    required:
+    - channel_id
+    columns:
+      channel_id: int
+      channel_name: string
+      channel_type: string
+      volume_weight: float
+  ods_drama:
+    description: 剧集维表
+    partition: null
+    primary_key:
+    - drama_id
+    required:
+    - drama_id
+    columns:
+      drama_id: int
+      drama_name: string
+      genre: string
+      episode_cnt: int
+      online_date: date
+      producer: string
+      lead_actor: string
+  ods_drama_status_log:
+    description: 剧集状态变更日志（SCD2 来源）
+    partition: null
+    primary_key:
+    - drama_id
+    - effective_from
+    required:
+    - drama_id
+    - effective_from
+    columns:
+      drama_id: int
+      status: string
+      effective_from: date
+      change_reason: string
+  ods_episode:
+    description: 分集维表
+    partition: null
+    primary_key:
+    - episode_id
+    required:
+    - episode_id
+    columns:
+      episode_id: int
+      drama_id: int
+      episode_no: int
+      duration_sec: int
+      is_pay_node: int
+  ods_interaction:
+    description: 互动事件（点赞/评论/分享）
+    partition: dt
+    primary_key:
+    - event_id
+    required:
+    - event_id
+    - dt
+    columns:
+      event_id: string
+      user_id: int
+      drama_id: int
+      episode_no: int
+      event_time: datetime
+      interaction_type: string
+      dt: date
+  ods_ops_action:
+    description: 运营动作日汇总
+    partition: dt
+    primary_key:
+    - dt
+    - action_type
+    - drama_id
+    required:
+    - dt
+    - action_type
+    - drama_id
+    columns:
+      dt: date
+      action_type: string
+      drama_id: int
+      new_drama_cnt: int
+      push_sent_cnt: int
+      push_arrive_cnt: int
+      activity_uv: int
+      activity_participate_uv: int
+      ab_group: string
+  ods_pay_order:
+    description: 付费订单明细（含退款状态）
+    partition: dt
+    primary_key:
+    - order_id
+    required:
+    - order_id
+    - dt
+    columns:
+      order_id: string
+      user_id: int
+      drama_id: int
+      episode_no: int
+      order_time: datetime
+      amount_cny: float
+      pay_type: string
+      is_pay_node_order: int
+      status: string
+      dt: date
+  ods_play_event:
+    description: 播放事件明细，一次起播一行
+    partition: dt
+    primary_key:
+    - event_id
+    required:
+    - event_id
+    - dt
+    columns:
+      event_id: string
+      user_id: int
+      drama_id: int
+      episode_no: int
+      event_time: datetime
+      play_duration: int
+      position_end: int
+      is_finish: int
+      is_skip: int
+      channel_id: int
+      device_type: string
+      province: string
+      dt: date
+  ods_session:
+    description: 会话明细，一条观看链一行
+    partition: dt
+    primary_key:
+    - session_id
+    required:
+    - session_id
+    - dt
+    columns:
+      session_id: string
+      user_id: int
+      drama_id: int
+      channel_id: int
+      start_time: datetime
+      duration_sec: int
+      play_cnt: int
+      dt: date
+  ods_spread:
+    description: 渠道日级曝光/拉新汇总
+    partition: dt
+    primary_key:
+    - dt
+    - channel_id
+    required:
+    - dt
+    - channel_id
+    columns:
+      dt: date
+      channel_id: int
+      exposure_cnt: int
+      click_cnt: int
+      new_user_cnt: int
+      share_cnt: int
+      share_new_user_cnt: int
+      new_pay_user_cnt: int
+  ods_user:
+    description: 用户维表
+    partition: null
+    primary_key:
+    - user_id
+    required:
+    - user_id
+    columns:
+      user_id: int
+      age: int
+      gender: string
+      city_tier: string
+      province: string
+      device_type: string
+      register_date: date
+      member_type: string
+      channel_id: int

@@ -2,7 +2,7 @@
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('up', 'up-core', 'down', 'clean', 'ps', 'health', 'topics', 'gen', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'validate', 'agent', 'web', 'eval', 'predict', 'test', 'lint', 'ci')]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'ps', 'health', 'topics', 'gen', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'validate', 'ingest-templates', 'agent', 'web', 'eval', 'predict', 'test', 'lint', 'ci')]
     [string]$Command,
     [string]$Question
 )
@@ -46,6 +46,7 @@ switch ($Command) {
     'metrics'   { & python -m semantic.cli --lake data/lake --date 2026-01-30 --start 2026-01-24 }
     'snapshot'  { & python scripts/metric_snapshot.py --lake data/lake }
     'validate'  { & python scripts/validate_metrics.py --summary }
+    'ingest-templates' { & python -m ingest.cli template --out ingest/templates }
     'agent'     {
         if (-not $Question) { throw '用法：pwsh scripts/dev.ps1 agent -Question "最近7天各渠道的完播率"' }
         & python -m agent.cli --lake data/lake $Question
@@ -54,7 +55,7 @@ switch ($Command) {
     'predict'   { & python -m predict.cli --lake data/lake --out artifacts/hit_report.json }
     'web'       { & python -m api.server --lake data/lake --port 8000 }
     'test'      { & python -m pytest tests -q }
-    'lint'      { & python -m ruff check agent api dashboards datagen eval predict semantic scripts tests transform; & python -m ruff format --check agent api dashboards datagen eval predict semantic scripts tests transform }
+    'lint'      { & python -m ruff check agent api dashboards datagen eval ingest predict semantic scripts tests transform; & python -m ruff format --check agent api dashboards datagen eval ingest predict semantic scripts tests transform }
     'ci' {
         & python scripts/validate_metrics.py --summary
         if ($LASTEXITCODE -ne 0) { throw '指标字典校验失败' }

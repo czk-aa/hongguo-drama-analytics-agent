@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate agent web eval predict test lint ci
+.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate ingest-templates agent web eval predict test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -22,6 +22,7 @@ help:  ## 显示可用命令
 	@echo "metrics   42 个指标可执行性校验"
 	@echo "snapshot  打印核心指标快照"
 	@echo "validate  校验指标字典"
+	@echo "ingest-templates 生成真实数据导入模板（13 张 ODS 表）"
 	@echo "agent     自然语言问数（Agent，示例 q=\"最近7天各渠道的完播率\"）"
 	@echo "web       启动对话工作台 http://127.0.0.1:8000"
 	@echo "eval      跑 Golden Set 评测"
@@ -80,6 +81,9 @@ snapshot:  ## 打印核心指标快照
 validate:  ## 校验指标字典
 	python scripts/validate_metrics.py --summary
 
+ingest-templates:  ## 生成真实数据导入模板
+	python -m ingest.cli template --out ingest/templates
+
 agent:  ## 自然语言问数：make agent q="最近7天各渠道的完播率"
 	python -m agent.cli --lake data/lake "$(q)"
 
@@ -96,7 +100,7 @@ test:  ## 运行测试
 	python -m pytest tests -q
 
 lint:  ## 代码风格
-	python -m ruff check agent api dashboards datagen eval predict semantic scripts tests transform
-	python -m ruff format --check agent api dashboards datagen eval predict semantic scripts tests transform
+	python -m ruff check agent api dashboards datagen eval ingest predict semantic scripts tests transform
+	python -m ruff format --check agent api dashboards datagen eval ingest predict semantic scripts tests transform
 
 ci: validate lint test  ## 提交前全量校验

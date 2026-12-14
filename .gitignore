@@ -19,6 +19,7 @@ data/
 output/
 logs/
 artifacts/
+ingest/templates/
 *.log
 spark-warehouse/
 metastore_db/
