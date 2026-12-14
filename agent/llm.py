@@ -2,7 +2,7 @@
 
 三条约束：
     1. 业务代码只依赖 `LLM` 协议（一个 complete 方法），换模型不改调用方
-    2. DeepSeek 走 OpenAI 兼容接口，密钥只从环境变量读，不落代码
+    2. 密钥只从环境变量或项目根目录 .env 读，不落代码、不进 git
     3. 测试与离线评测一律注入 FakeLLM —— LLM 参与的路径不得依赖网络
 
 为什么把 LLM 收得这么窄：M3 只有 NL2SQL 一个节点需要模型，其余节点全是确定性
@@ -13,7 +13,34 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Protocol
+
+ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
+
+
+def load_env_file(path: Path | None = None) -> dict[str, str]:
+    """把 .env 读进 os.environ，已存在的环境变量优先，绝不覆盖。
+
+    不引第三方 dotenv：这里只需要 KEY=VALUE 与 # 注释两种语法，十几行就够，
+    而且行为完全可测。`.env` 已在 .gitignore 中，密钥不会进仓库。
+    """
+    target = path or ENV_FILE
+    loaded: dict[str, str] = {}
+    if not target.exists():
+        return loaded
+    for raw in target.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        key = key.strip()
+        value = value.strip().strip('"').strip("'")
+        if not key or key in os.environ:
+            continue
+        os.environ[key] = value
+        loaded[key] = value
+    return loaded
 
 
 class LLM(Protocol):
@@ -48,6 +75,7 @@ class DeepSeekLLM:
     max_tokens: int = 1024
 
     def __post_init__(self) -> None:
+        load_env_file()
         self.api_key = self.api_key or os.environ.get("DEEPSEEK_API_KEY")
         self.base_url = self.base_url or os.environ.get(
             "DEEPSEEK_BASE_URL", "https://api.deepseek.com"
@@ -74,6 +102,7 @@ class DeepSeekLLM:
 
 def get_llm() -> LLM | None:
     """有密钥就返回 DeepSeek，没有则返回 None（调用方据此走确定性降级路径）。"""
+    load_env_file()
     if not os.environ.get("DEEPSEEK_API_KEY"):
         return None
     try:
