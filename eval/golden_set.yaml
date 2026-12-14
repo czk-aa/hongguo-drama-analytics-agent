@@ -193,6 +193,13 @@ cases:
     expect_chart: bar
     expect_keywords: [口径]
     category: 指标查询
+  - id: g044
+    question: 最近7天的活跃度
+    route: metric
+    metric_id: growth_stickiness
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
 
   # ---------------- 口径问答（RAG） ----------------
   - id: g027

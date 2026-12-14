@@ -58,6 +58,15 @@ def test_single_day_question_returns_kpi(agent: AnalysisAgent) -> None:
     assert state["chart"]["chart_type"] == "kpi"
 
 
+def test_stickiness_is_bounded_ratio(agent: AnalysisAgent) -> None:
+    """活跃度 = DAU/MAU 必须 ≤1；MAU 口径取错（max 而非 sum）会算出 300%+。"""
+    state = agent.ask("最近7天的活跃度")
+    assert state["metric_id"] == "growth_stickiness"
+    value = state["rows"][0]["value"]
+    assert value is not None and 0 <= value <= 1
+    assert state["critic"]["passed"] is True
+
+
 def test_rag_question_uses_dictionary(agent: AnalysisAgent) -> None:
     state = agent.ask("完播率的统计口径是什么")
     assert state["route"] == "rag"

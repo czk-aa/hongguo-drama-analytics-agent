@@ -32,7 +32,7 @@ metrics:
     source_table: ads_growth_daily
     synonyms: [月活, 月活跃用户数, MAU, monthly active users]
     sql: |
-      SELECT dt, max(mau) AS value
+      SELECT dt, sum(mau) AS value
       FROM ads_growth_daily
       WHERE dt BETWEEN {start_date} AND {end_date}
       GROUP BY dt
@@ -129,15 +129,17 @@ metrics:
   - metric_id: growth_stickiness
     name: 活跃度
     definition: 统计周期内日均DAU占MAU的比例，衡量用户使用粘性
-    formula: sum(dau) / nullIf(max(mau), 0)
+    formula: sum(dau) / nullIf(sum(mau), 0)
     unit: ratio
     additivity: non_additive
     grain: [dt]
     dimensions: [channel_id, city_tier]
     source_table: ads_growth_daily
     synonyms: [活跃度, 粘性, 用户粘性, DAU/MAU, stickiness]
+    # ADS 按 渠道×城市×设备 切分且用户只属于一个格子，全站 MAU 必须 sum 而不是 max；
+    # 写成 max 等于拿"最大的一个格子"当分母，活跃度会被放大到 300%+
     sql: |
-      SELECT dt, sum(dau) / nullIf(max(mau), 0) AS value
+      SELECT dt, sum(dau) / nullIf(sum(mau), 0) AS value
       FROM ads_growth_daily
       WHERE dt BETWEEN {start_date} AND {end_date}
       GROUP BY dt
