@@ -76,12 +76,13 @@ def _aggregate(
     dimensions: tuple[str, ...] = (),
     mode: str = "total",
     limit: int | None = None,
+    filters: dict[str, Any] | None = None,
 ) -> tuple[Any, str, str]:
     resolved = resolve_mode(metric, mode)
     params = {"window_days": str(days)}
 
     if resolved == "latest":
-        sql = build_aggregate_sql(metric, start, end, ("dt",), params=params)
+        sql = build_aggregate_sql(metric, start, end, ("dt",), filters=filters, params=params)
         rows = [r for r in execute(con, sql).rows if r.get("value") is not None]
         rows.sort(key=lambda r: str(r.get("dt")))
         return (rows[-1] if rows else None), sql, resolved
@@ -91,6 +92,7 @@ def _aggregate(
         start,
         end,
         dimensions,
+        filters=filters,
         params=params,
         per_day_mean=(resolved == "avg_daily"),
         limit=limit,
@@ -102,10 +104,16 @@ def _aggregate(
 
 
 def _kpi(
-    con: Any, metric: Metric, start: str, end: str, days: int, spec: dict[str, Any]
+    con: Any,
+    metric: Metric,
+    start: str,
+    end: str,
+    days: int,
+    spec: dict[str, Any],
+    filters: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     row, sql, resolved = _aggregate(
-        con, metric, start, end, days, mode=str(spec.get("mode", "total"))
+        con, metric, start, end, days, mode=str(spec.get("mode", "total")), filters=filters
     )
     value = row.get("value") if isinstance(row, dict) else None
     return {
@@ -122,8 +130,18 @@ def _kpi(
     }
 
 
-def _trend(con: Any, metric: Metric, start: str, end: str, days: int, title: str) -> dict[str, Any]:
-    sql = build_aggregate_sql(metric, start, end, ("dt",), params={"window_days": str(days)})
+def _trend(
+    con: Any,
+    metric: Metric,
+    start: str,
+    end: str,
+    days: int,
+    title: str,
+    filters: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    sql = build_aggregate_sql(
+        metric, start, end, ("dt",), filters=filters, params={"window_days": str(days)}
+    )
     rows = list(execute(con, sql).rows)
     rows.sort(key=lambda r: str(r.get("dt")))
     plan = build_chart(rows, ["dt", "value"], metric.name, metric.unit)
@@ -153,6 +171,7 @@ def _table(
     start: str,
     end: str,
     days: int,
+    filters: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     dim = str(spec["dim"])
     limit = int(spec.get("limit", 10))
@@ -166,7 +185,7 @@ def _table(
     for metric_id in spec["metrics"]:
         metric = metrics[metric_id]
         rows, sql, resolved = _aggregate(
-            con, metric, start, end, days, dimensions=(dim,), mode=mode
+            con, metric, start, end, days, dimensions=(dim,), mode=mode, filters=filters
         )
         for row in rows:
             key = row.get(dim)
@@ -203,7 +222,12 @@ def _table(
 
 
 def _alert_block(
-    con: Any, metrics: dict[str, Metric], spec: dict[str, Any], start: str, end: str
+    con: Any,
+    metrics: dict[str, Metric],
+    spec: dict[str, Any],
+    start: str,
+    end: str,
+    filters: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """异常告警区块：检测 + Top1 维度归因 + 一句话简报，去重按"指标×日期"。
 
@@ -218,8 +242,8 @@ def _alert_block(
     for metric_id in metric_ids:
         metric = metrics[metric_id]
         params = {"window_days": str(history)}
-        sql = build_aggregate_sql(metric, scan_start, end, ("dt",), params=params)
-        points = load_series(con, metric, scan_start, end, history)
+        sql = build_aggregate_sql(metric, scan_start, end, ("dt",), filters=filters, params=params)
+        points = load_series(con, metric, scan_start, end, history, filters=filters)
         for anomaly in detect_series(metric, points):
             if not (start <= anomaly.dt <= end):
                 continue
@@ -258,6 +282,7 @@ def _alert_block(
                 item["baseline_dt"],
                 history,
                 top_n=1,
+                filters=filters,
             )
             if dim
             else None
@@ -411,6 +436,7 @@ def build_dashboard(
     metrics: dict[str, Metric],
     config: list[dict[str, Any]] | None = None,
     lake: str | Path | None = None,
+    filters: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     dashboards = config or load_config()
     spec = next((d for d in dashboards if d["key"] == key), None)
@@ -419,7 +445,8 @@ def build_dashboard(
 
     days = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
     prediction = None
-    if lake is not None and spec.get("prediction"):
+    # 行级隔离令牌只看渠道切片：预测榜需要全站训练集，直接不展示，避免越权推断
+    if lake is not None and spec.get("prediction") and not filters:
         prediction = _prediction_block(lake, spec["prediction"], start, end)
 
     return {
@@ -429,17 +456,28 @@ def build_dashboard(
         "start": start,
         "end": end,
         "days": days,
-        "alerts": _alert_block(con, metrics, spec["alerts"], start, end)
+        "alerts": _alert_block(con, metrics, spec["alerts"], start, end, filters=filters)
         if spec.get("alerts")
         else None,
         "kpis": [
-            _kpi(con, metrics[item["metric"]], start, end, days, item)
+            _kpi(con, metrics[item["metric"]], start, end, days, item, filters=filters)
             for item in spec.get("kpis", [])
         ],
         "trends": [
-            _trend(con, metrics[item["metric"]], start, end, days, str(item.get("title", "")))
+            _trend(
+                con,
+                metrics[item["metric"]],
+                start,
+                end,
+                days,
+                str(item.get("title", "")),
+                filters=filters,
+            )
             for item in spec.get("trends", [])
         ],
-        "tables": [_table(con, metrics, item, start, end, days) for item in spec.get("tables", [])],
+        "tables": [
+            _table(con, metrics, item, start, end, days, filters=filters)
+            for item in spec.get("tables", [])
+        ],
         "prediction": prediction,
     }

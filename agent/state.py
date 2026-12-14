@@ -20,6 +20,7 @@ class AgentState(TypedDict, total=False):
     route_reason: str
     confidence: float
     slots: dict[str, Any]
+    scope_filters: dict[str, Any]
 
     # 取数结果
     metric_id: str

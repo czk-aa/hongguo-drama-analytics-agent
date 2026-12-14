@@ -37,8 +37,17 @@ class Point:
     value: float
 
 
-def load_series(con: Any, metric: Metric, start: str, end: str, days: int) -> list[Point]:
-    sql = build_aggregate_sql(metric, start, end, ("dt",), params={"window_days": str(days)})
+def load_series(
+    con: Any,
+    metric: Metric,
+    start: str,
+    end: str,
+    days: int,
+    filters: dict[str, Any] | None = None,
+) -> list[Point]:
+    sql = build_aggregate_sql(
+        metric, start, end, ("dt",), filters=filters, params={"window_days": str(days)}
+    )
     rows = execute(con, sql).rows
     points = [
         Point(dt=date.fromisoformat(str(row["dt"])[:10]), value=float(row["value"]))
@@ -156,11 +165,12 @@ def scan(
     days: int,
     rule_drop: float = RULE_DROP,
     mad_k: float = MAD_K,
+    filters: dict[str, Any] | None = None,
 ) -> list[Anomaly]:
     found: list[Anomaly] = []
     for metric_id in metric_ids:
         metric = metrics[metric_id]
-        points = load_series(con, metric, start, end, days)
+        points = load_series(con, metric, start, end, days, filters=filters)
         found.extend(detect_series(metric, points, rule_drop=rule_drop, mad_k=mad_k))
     found.sort(key=lambda a: (a.dt, a.metric_id), reverse=True)
     return found

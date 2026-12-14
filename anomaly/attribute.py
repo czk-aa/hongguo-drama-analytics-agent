@@ -42,8 +42,17 @@ def pick_dimension(metric: Metric) -> str | None:
     return None
 
 
-def _values_by_dim(con: Any, metric: Metric, dim: str, dt: str, days: int) -> dict[Any, float]:
-    sql = build_aggregate_sql(metric, dt, dt, (dim,), params={"window_days": str(days)})
+def _values_by_dim(
+    con: Any,
+    metric: Metric,
+    dim: str,
+    dt: str,
+    days: int,
+    filters: dict[str, Any] | None = None,
+) -> dict[Any, float]:
+    sql = build_aggregate_sql(
+        metric, dt, dt, (dim,), filters=filters, params={"window_days": str(days)}
+    )
     values: dict[Any, float] = {}
     for row in execute(con, sql).rows:
         key = row.get(dim)
@@ -61,12 +70,13 @@ def attribute(
     baseline_dt: str,
     days: int,
     top_n: int = 5,
+    filters: dict[str, Any] | None = None,
 ) -> Attribution | None:
     if dim not in metric.dimensions and dim not in metric.grain:
         return None
 
-    current = _values_by_dim(con, metric, dim, dt, days)
-    baseline = _values_by_dim(con, metric, dim, baseline_dt, days)
+    current = _values_by_dim(con, metric, dim, dt, days, filters=filters)
+    baseline = _values_by_dim(con, metric, dim, baseline_dt, days, filters=filters)
     keys = set(current) | set(baseline)
     if not keys:
         return None

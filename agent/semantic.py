@@ -47,11 +47,20 @@ def _value_expression(tree: exp.Expression, metric_id: str) -> exp.Expression:
     raise ValueError(f"{metric_id} 的 SQL 没有 AS value 别名，无法重聚合")
 
 
-def _add_filters(select: exp.Select, filters: dict[str, str]) -> None:
-    conds = [
-        sqlglot.parse_one(f"{dim} = {sql_literal(value)}", read="duckdb")
-        for dim, value in filters.items()
-    ]
+def _add_filters(select: exp.Select, filters: dict[str, Any]) -> None:
+    """筛选条件：等值转 `col = 'v'`，列表转 `col IN (...)`（行级隔离用）。"""
+    conds: list[exp.Expression] = []
+    for dim, value in filters.items():
+        if isinstance(value, list | tuple | set):
+            values = [str(item) for item in value]
+            if not values:
+                continue
+            literal = ", ".join(sql_literal(item) for item in values)
+            conds.append(sqlglot.parse_one(f"{dim} IN ({literal})", read="duckdb"))
+        else:
+            conds.append(sqlglot.parse_one(f"{dim} = {sql_literal(str(value))}", read="duckdb"))
+    if not conds:
+        return
     where = select.args.get("where")
     if where is None:
         select.set("where", exp.Where(this=conds[0] if len(conds) == 1 else exp.and_(*conds)))
@@ -64,7 +73,7 @@ def build_aggregate_sql(
     start: str,
     end: str,
     dimensions: tuple[str, ...] = (),
-    filters: dict[str, str] | None = None,
+    filters: dict[str, Any] | None = None,
     params: dict[str, str] | None = None,
     per_day_mean: bool = False,
     order_by_value: bool = False,

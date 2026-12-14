@@ -14,7 +14,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 
 ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
@@ -73,6 +73,8 @@ class DeepSeekLLM:
     timeout: float = 30.0
     temperature: float = 0.0
     max_tokens: int = 1024
+    # 最近一次调用的 token 用量，供监控层读取；不参与构造
+    last_usage: dict[str, Any] | None = field(default=None, init=False, repr=False)
 
     def __post_init__(self) -> None:
         load_env_file()
@@ -97,6 +99,8 @@ class DeepSeekLLM:
             temperature=self.temperature,
             max_tokens=self.max_tokens,
         )
+        usage = getattr(resp, "usage", None)
+        self.last_usage = usage.model_dump() if usage is not None else None
         return (resp.choices[0].message.content or "").strip()
 
 

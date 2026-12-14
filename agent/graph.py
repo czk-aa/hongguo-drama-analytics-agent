@@ -140,6 +140,24 @@ class AnalysisAgent:
             "guard": {},
             "confidence": 0.2,
         }
+        # 受限令牌只有渠道切片，全站级分析（预测/归因/临时取数）一律拒绝，避免越权推断
+        if state.get("scope_filters") and decision.route in {
+            "predict",
+            "forecast",
+            "anomaly",
+            "nl2sql",
+        }:
+            update.update(
+                {
+                    "route": "unsupported",
+                    "route_reason": "受限令牌不支持全站级分析",
+                    "answer": (
+                        "当前令牌限定了渠道范围：爆款预测、趋势预测、异常归因、临时取数都需要"
+                        "全站数据，已拒绝。可以改用指标查询或口径问答。"
+                    ),
+                }
+            )
+            return update
         if metric is not None and decision.route in {"metric", "rag", "anomaly", "forecast"}:
             update["metric_id"] = metric.metric_id
             update["metric_name"] = metric.name
@@ -161,13 +179,27 @@ class AnalysisAgent:
         top_n = slots.get("top_n")
         if top_n and "drama_id" in metric.grain and "drama_id" not in dims:
             dims.append("drama_id")
-        filters: dict[str, str] = dict(slots.get("filters") or {})
+        filters: dict[str, Any] = dict(slots.get("filters") or {})
+        scope: dict[str, Any] = dict(state.get("scope_filters") or {})
+        missing = [dim for dim in scope if dim not in metric.dimensions and dim not in metric.grain]
+        if missing:
+            return {
+                "route": "unsupported",
+                "confidence": 0.2,
+                "answer": (
+                    f"{metric.name} 的粒度为全站（不支持按{'、'.join(missing)}隔离），"
+                    "受限令牌不返回该指标。"
+                ),
+                "errors": [f"row-level scope 不支持：{missing}"],
+                "rows": [],
+                "columns": [],
+            }
         per_day_mean = (
             metric.additivity == "non_additive" and metric.unit == "cnt" and period.days > 1
         )
         params = {"window_days": str(period.days)}
 
-        ladder: list[tuple[list[str], dict[str, str], str]] = [(dims, filters, "")]
+        ladder: list[tuple[list[str], dict[str, Any], str]] = [(dims, filters, "")]
         if filters:
             ladder.append((dims, {}, "筛选条件导致查询失败，已去掉筛选重试"))
         if dims:
@@ -175,12 +207,14 @@ class AnalysisAgent:
 
         errors: list[str] = []
         for attempt, (try_dims, try_filters, note) in enumerate(ladder):
+            # 行级隔离条件不参与降级：无论重试到哪一级，scope 都必须带上
+            merged_filters = {**try_filters, **scope} if (try_filters or scope) else None
             sql = semantic.build_aggregate_sql(
                 metric,
                 period.start,
                 period.end,
                 tuple(try_dims),
-                filters=try_filters or None,
+                filters=merged_filters,
                 params=params,
                 per_day_mean=per_day_mean,
                 order_by_value=bool(top_n and try_dims),
@@ -861,18 +895,23 @@ class AnalysisAgent:
         return "\n".join(lines)
 
     # ---------------- 对外 ----------------
-    def init_state(self, question: str) -> AgentState:
-        """构造起始状态。SSE 工作台需要它来调用 graph.stream。"""
+    def init_state(self, question: str, row_filters: dict[str, Any] | None = None) -> AgentState:
+        """构造起始状态。SSE 工作台需要它来调用 graph.stream。
+
+        row_filters 是行级隔离条件（如渠道白名单），由接入层按令牌注入，
+        不来自用户输入，后续所有查询都会强制带上。
+        """
         return {
             "question": question,
             "today": self.today,
             "trace_id": uuid.uuid4().hex[:12],
             "errors": [],
             "attempts": 0,
+            "scope_filters": dict(row_filters or {}),
         }
 
-    def ask(self, question: str) -> AgentState:
-        return self.graph.invoke(self.init_state(question))
+    def ask(self, question: str, row_filters: dict[str, Any] | None = None) -> AgentState:
+        return self.graph.invoke(self.init_state(question, row_filters=row_filters))
 
     def close(self) -> None:
         self.con.close()

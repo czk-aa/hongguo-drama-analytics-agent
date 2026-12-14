@@ -14,16 +14,19 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+import time
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from agent.graph import AnalysisAgent
 from agent.llm import LLM
+from api.auth import Principal, load_principals
+from api.metrics import MeteredLLM, MetricsRegistry
 from dashboards.service import build_dashboard, list_dashboards
 from report.builder import build_report
 from report.render import render_html, render_markdown
@@ -110,14 +113,56 @@ def create_app(
     today: str | None = None,
     llm: LLM | None = None,
     use_llm: bool = True,
+    api_keys: dict[str, Principal] | None = None,
+    metrics: MetricsRegistry | None = None,
 ) -> FastAPI:
-    """工厂函数：测试注入小型数据湖与 FakeLLM，生产直接起在 data/lake 上。"""
+    """工厂函数：测试注入小型数据湖与 FakeLLM，生产直接起在 data/lake 上。
+
+    api_keys 为 None 时读 `API_KEYS` 环境变量；都不配置则关闭鉴权（本机演示）。
+    """
     agent = AnalysisAgent(lake=lake, today=today, llm=llm, use_llm=use_llm)
+    principals = load_principals() if api_keys is None else api_keys
+    meter = metrics or MetricsRegistry()
+    if agent.llm is not None and not isinstance(agent.llm, MeteredLLM):
+        agent.llm = MeteredLLM(agent.llm, meter)
     # DuckDB 连接不是线程安全的，这里用一把锁把并发请求串起来；
     # 单人演示足够，真要并发再换连接池
     lock = threading.Lock()
 
     app = FastAPI(title="红果短剧数据分析工作台", version="0.1.0")
+
+    def _principal(request: Request, need: str = "viewer") -> Principal:
+        if not principals:
+            return Principal(name="local", role="admin")
+        token = (
+            request.headers.get("X-API-Key")
+            or request.cookies.get("api_token")
+            or request.query_params.get("token")
+        )
+        principal = principals.get(token or "")
+        if principal is None:
+            raise HTTPException(status_code=401, detail="缺少或无效的 API 令牌（X-API-Key）")
+        if not principal.allows(need):
+            raise HTTPException(
+                status_code=403, detail=f"角色 {principal.role} 无权执行该操作（需要 {need}）"
+            )
+        return principal
+
+    @app.middleware("http")
+    async def observe(request: Request, call_next: Any) -> Any:
+        started = time.perf_counter()
+        response = await call_next(request)
+        meter.inc("requests")
+        meter.observe("requests.latency", time.perf_counter() - started)
+        route = request.scope.get("route")
+        path = getattr(route, "path", None) or request.url.path
+        meter.inc(f"requests.endpoint.{path}")
+        if response.status_code >= 400:
+            meter.inc("requests.errors")
+        token = request.query_params.get("token")
+        if token and token in principals:
+            response.set_cookie("api_token", token, httponly=True, samesite="lax")
+        return response
 
     @app.get("/")
     def index() -> FileResponse:
@@ -139,14 +184,22 @@ def create_app(
             "today": agent.today,
             "llm": agent.llm is not None,
             "metric_count": len(agent.metrics),
+            "auth": bool(principals),
         }
 
+    @app.get("/api/metrics")
+    def metrics_snapshot(request: Request) -> dict[str, Any]:
+        _principal(request, "admin")
+        return meter.snapshot()
+
     @app.get("/api/dashboards")
-    def dashboards_index() -> list[dict[str, Any]]:
+    def dashboards_index(request: Request) -> list[dict[str, Any]]:
+        _principal(request)
         return list_dashboards()
 
     @app.get("/api/dashboard/{key}")
-    def dashboard(key: str, days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+    def dashboard(key: str, request: Request, days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+        principal = _principal(request)
         end = date.fromisoformat(agent.today)
         start = end - timedelta(days=days - 1)
         try:
@@ -158,16 +211,23 @@ def create_app(
                     agent.con,
                     agent.metrics,
                     lake=agent.lake,
+                    filters=principal.row_filters(),
                 )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.get("/api/report")
     def report(
+        request: Request,
         days: int = Query(7, ge=1, le=90),
         fmt: str = Query("html", alias="format", pattern="^(html|md|json)$"),
     ) -> Any:
         """一键生成运营复盘报告：html/md 直接下载，json 供二次加工。"""
+        principal = _principal(request)
+        if principal.scoped:
+            raise HTTPException(
+                status_code=403, detail="报告覆盖全站指标，受限渠道令牌不能导出（需 admin 令牌）"
+            )
         end = date.fromisoformat(agent.today)
         start = end - timedelta(days=days - 1)
         try:
@@ -197,7 +257,8 @@ def create_app(
         )
 
     @app.post("/api/ask")
-    async def ask(payload: AskRequest) -> StreamingResponse:
+    async def ask(payload: AskRequest, request: Request) -> StreamingResponse:
+        principal = _principal(request, "analyst")
         question = payload.question.strip()
         if not question:
             raise HTTPException(status_code=400, detail="问题不能为空")
@@ -209,7 +270,7 @@ def create_app(
             queue: asyncio.Queue[tuple[str, dict[str, Any]]] = asyncio.Queue()
 
             def work() -> None:
-                init = agent.init_state(question)
+                init = agent.init_state(question, row_filters=principal.row_filters())
                 merged: dict[str, Any] = dict(init)
                 try:
                     with lock:
@@ -230,8 +291,20 @@ def create_app(
                 loop.call_soon_threadsafe(queue.put_nowait, ("done", _public(merged)))
 
             threading.Thread(target=work, daemon=True).start()
+            started = time.perf_counter()
+            last = started
             while True:
                 event, data = await queue.get()
+                now = time.perf_counter()
+                if event == "stage":
+                    meter.observe(f"stage.{data.get('node', 'unknown')}", now - last)
+                    last = now
+                elif event == "done":
+                    meter.inc("ask.total")
+                    meter.inc(f"ask.route.{data.get('route') or 'unknown'}")
+                    meter.observe("ask.latency", now - started)
+                elif event == "error":
+                    meter.inc("ask.errors")
                 yield _sse(event, data)
                 if event in {"done", "error"}:
                     break
