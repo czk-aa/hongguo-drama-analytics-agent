@@ -35,6 +35,7 @@ JSON_KEYS = (
     "slots",
     "prediction",
     "anomalies",
+    "forecast",
 )
 
 

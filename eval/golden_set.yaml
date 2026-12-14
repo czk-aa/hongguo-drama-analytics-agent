@@ -272,11 +272,6 @@ cases:
     category: 临时取数
 
   # ---------------- 拒答（能力边界） ----------------
-  - id: g039
-    question: 预测下周的日活
-    route: unsupported
-    expect_keywords: [不回答]
-    category: 拒答
   - id: g040
     question: 为什么最近7天付费率下降了
     route: anomaly
@@ -299,3 +294,20 @@ cases:
     route: unsupported
     expect_keywords: [不回答]
     category: 拒答
+
+  # ---------------- 指标预测（需 ≥28 天历史） ----------------
+  - id: g039
+    question: 预测下周的日活
+    route: forecast
+    metric_id: growth_dau
+    expect_keywords: [预测, 区间]
+    expect_chart: line_band
+    requires_history_days: 28
+    category: 指标预测
+  - id: g045
+    question: 预测未来14天的播放量
+    route: forecast
+    metric_id: content_play_cnt
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测

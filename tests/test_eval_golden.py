@@ -39,8 +39,8 @@ def test_offline_eval_on_small_lake(e2e_lake: Path) -> None:
     finally:
         agent.close()
 
-    assert report["skipped"] == 6, "6 条临时取数用例应在离线模式跳过"
-    assert report["evaluated"] == report["total"] - 6
+    assert report["skipped"] == 8, "6 条临时取数 + 2 条预测用例应在离线/小湖跳过"
+    assert report["evaluated"] == report["total"] - 8
     assert report["ex"]["rate"] == 1.0, report["failures"]
     assert report["chart_validity"]["rate"] == 1.0, report["failures"]
     assert report["refusal_quality"]["rate"] == 1.0, report["failures"]

@@ -16,25 +16,30 @@ from typing import Any
 from langgraph.graph import END, START, StateGraph
 
 from agent import nl2sql, semantic
-from agent.chart import ChartPlan, build_chart, validate_spec
+from agent.chart import SCHEMA, UNIT_FORMAT, ChartPlan, build_chart, validate_spec
 from agent.critic import review
 from agent.llm import LLM, get_llm
 from agent.predict_tool import HitPredictor, PredictorNotReady
 from agent.router import route as route_question
-from agent.slots import Period, extract_slots
+from agent.slots import Period, extract_slots, parse_horizon
 from agent.sqlguard import check as guard_sql
 from agent.state import AgentState
 from anomaly.attribute import attribute as attribute_dimension
 from anomaly.attribute import pick_dimension
+from anomaly.detect import load_series
 from anomaly.detect import scan as scan_anomalies
+from forecast.model import forecast_series as run_forecast
 from semantic.cli import _connect
 from semantic.format import DIM_LABELS, fmt_value
 from semantic.renderer import Metric, load_metrics
 
 REFUSAL_TEXT = (
     "这个问题当前版本不回答。已上线能力：42 个核心指标查询、口径问答、临时取数、"
-    "爆款预测、异常归因。指标预测规划在后续版本，我不会为了凑答案编一个数。"
+    "爆款预测、异常归因、7/14/30 天指标预测。超出这些范围的问题，我不会为了凑答案编一个数。"
 )
+
+FORECAST_HISTORY_DAYS = 90
+FORECAST_HISTORY_TAIL = 14
 
 DEFAULT_ANOMALY_METRICS = (
     "content_play_cnt",
@@ -92,6 +97,7 @@ class AnalysisAgent:
         builder.add_node("rag", self._node_rag)
         builder.add_node("predict", self._node_predict)
         builder.add_node("anomaly", self._node_anomaly)
+        builder.add_node("forecast", self._node_forecast)
         builder.add_node("unsupported", self._node_unsupported)
         builder.add_node("chart", self._node_chart)
         builder.add_node("critic", self._node_critic)
@@ -107,10 +113,11 @@ class AnalysisAgent:
                 "rag": "rag",
                 "predict": "predict",
                 "anomaly": "anomaly",
+                "forecast": "forecast",
                 "unsupported": "unsupported",
             },
         )
-        for node in ("semantic", "nl2sql", "rag", "predict", "anomaly", "unsupported"):
+        for node in ("semantic", "nl2sql", "rag", "predict", "anomaly", "forecast", "unsupported"):
             builder.add_edge(node, "chart")
         builder.add_edge("chart", "critic")
         builder.add_edge("critic", "answer")
@@ -133,7 +140,7 @@ class AnalysisAgent:
             "guard": {},
             "confidence": 0.2,
         }
-        if metric is not None and decision.route in {"metric", "rag", "anomaly"}:
+        if metric is not None and decision.route in {"metric", "rag", "anomaly", "forecast"}:
             update["metric_id"] = metric.metric_id
             update["metric_name"] = metric.name
             update["confidence"] = 0.9 if decision.ambiguity else 0.97
@@ -461,6 +468,66 @@ class AnalysisAgent:
             "columns": [],
         }
 
+    def _node_forecast(self, state: AgentState) -> dict[str, Any]:
+        """指标趋势预测：只用历史序列外推，不经过 LLM；门槛不满足就明确不预测。"""
+        metric = self.metrics[state["metric_id"]]
+        horizon = parse_horizon(state["question"])
+        end = str(state["slots"]["end"])
+        start = (date.fromisoformat(end) - timedelta(days=FORECAST_HISTORY_DAYS - 1)).isoformat()
+
+        try:
+            points = load_series(self.con, metric, start, end, FORECAST_HISTORY_DAYS)
+            result = run_forecast(metric, points, horizon)
+        except Exception as exc:
+            return {
+                "route": "forecast",
+                "confidence": 0.2,
+                "rows": [],
+                "columns": [],
+                "forecast": {"reason": f"{type(exc).__name__}: {exc}"},
+                "answer": f"预测执行失败（{type(exc).__name__}），本次不给结论。",
+                "errors": [f"{type(exc).__name__}: {exc}"],
+            }
+
+        payload = asdict(result)
+        if not result.available:
+            return {
+                "route": "forecast",
+                "confidence": 0.3,
+                "rows": [],
+                "columns": [],
+                "forecast": payload,
+                "answer": (
+                    f"不预测：{result.reason}。预测只在样本充足（≥28 天、非零占比 >80%）时启用，"
+                    "样本不够时给出数字就是编。"
+                ),
+                "errors": [result.reason],
+            }
+
+        rows = [asdict(point) for point in result.points]
+        history = [
+            {"dt": point.dt.isoformat(), "value": point.value, "kind": "实际"}
+            for point in points[-FORECAST_HISTORY_TAIL:]
+        ]
+        projected = [
+            {
+                "dt": row["dt"],
+                "value": row["value"],
+                "lo80": row["lo80"],
+                "hi80": row["hi80"],
+                "kind": "预测",
+            }
+            for row in rows
+        ]
+        return {
+            "route": "forecast",
+            "confidence": 0.85,
+            "rows": rows,
+            "columns": list(rows[0].keys()),
+            "series": history + projected,
+            "forecast": payload,
+        }
+
     def _node_unsupported(self, state: AgentState) -> dict[str, Any]:
         if state.get("answer"):
             return {}
@@ -471,7 +538,12 @@ class AnalysisAgent:
         if state.get("route") in {"rag", "anomaly"} or not rows:
             return {"chart": {"chart_type": "none", "spec": {}, "reason": "无需图表"}}
 
-        if state.get("route") == "predict":
+        if state.get("route") == "forecast":
+            forecast_plan = self._forecast_chart(state)
+            if forecast_plan is None:
+                return {"chart": {"chart_type": "none", "spec": {}, "reason": "无预测数据"}}
+            plan = forecast_plan
+        elif state.get("route") == "predict":
             # 预测结果只画概率条：剧名作类别轴，概率按百分比展示
             chart_rows = [
                 {
@@ -506,6 +578,44 @@ class AnalysisAgent:
             }
         }
 
+    def _forecast_chart(self, state: AgentState) -> ChartPlan | None:
+        """折线 + 80% 区间带：预测区间画成面积带，历史 14 天做上下文。"""
+        rows = list(state.get("series") or [])
+        metric = self.metrics.get(state.get("metric_id", ""))
+        if not rows or metric is None:
+            return None
+        horizon = int((state.get("forecast") or {}).get("horizon", len(state.get("rows") or [])))
+        fmt = UNIT_FORMAT.get(metric.unit, ",.2f")
+        spec = {
+            "$schema": SCHEMA,
+            "title": f"{metric.name} · 未来 {horizon} 天预测（80% 区间）",
+            "data": {"values": rows},
+            "layer": [
+                {
+                    "transform": [{"filter": "datum.kind == '预测'"}],
+                    "mark": {"type": "area", "opacity": 0.18, "color": "#5B8FF9"},
+                    "encoding": {
+                        "x": {"field": "dt", "type": "temporal"},
+                        "y": {"field": "lo80", "type": "quantitative"},
+                        "y2": {"field": "hi80"},
+                    },
+                },
+                {
+                    "mark": {"type": "line", "point": True, "tooltip": True},
+                    "encoding": {
+                        "x": {"field": "dt", "type": "temporal", "title": "日期"},
+                        "y": {
+                            "field": "value",
+                            "type": "quantitative",
+                            "title": metric.name,
+                            "axis": {"format": fmt},
+                        },
+                    },
+                },
+            ],
+        }
+        return ChartPlan("line_band", spec, "预测：折线 + 80% 区间带（前 14 天实际值做上下文）")
+
     def _node_critic(self, state: AgentState) -> dict[str, Any]:
         if state.get("route") == "anomaly":
             # 归因结论由检测/拆解保证，不套指标数值自检
@@ -527,6 +637,7 @@ class AnalysisAgent:
             "unsupported",
             "predict",
             "anomaly",
+            "forecast",
         }:
             return {"answer": state["answer"]}
 
@@ -534,6 +645,8 @@ class AnalysisAgent:
             return {"answer": self._compose_prediction(state)}
         if state.get("route") == "anomaly":
             return {"answer": self._compose_anomaly(state)}
+        if state.get("route") == "forecast":
+            return {"answer": self._compose_forecast(state)}
 
         metric = self.metrics.get(state.get("metric_id", ""))
         if metric is None:
@@ -578,6 +691,45 @@ class AnalysisAgent:
             "【口径】规则=日环比跌幅>20%；统计=同星期中位数基线偏离>3.5×MAD；归因基线取上周同日"
         )
         lines.append("【提示】贡献度是拆解不是因果，判断原因还需结合投放/运营动作核对")
+        return "\n".join(lines)
+
+    def _compose_forecast(self, state: AgentState) -> str:
+        metric = self.metrics[state["metric_id"]]
+        result = state.get("forecast") or {}
+        rows = list(state.get("rows") or [])
+        unit = metric.unit
+        horizon = int(result.get("horizon", len(rows)))
+
+        lines = [
+            f"【结论】{metric.name}未来 {horizon} 天点预测"
+            f"（历史窗口 {result.get('history_start')} ~ {result.get('history_end')}）："
+        ]
+        for row in rows[:7]:
+            lines.append(
+                f"  {row['dt']} {fmt_value(row['value'], unit)}"
+                f"（80% 区间 {fmt_value(row['lo80'], unit)} ~ {fmt_value(row['hi80'], unit)}）"
+            )
+        if len(rows) > 7:
+            lines.append(f"  其余 {len(rows) - 7} 天见结果表，含 95% 区间")
+
+        if result.get("mape") is not None:
+            lines.append(
+                f"【模型】{result.get('model')}；滚动回测 {result.get('folds')} 折、"
+                f"{result.get('backtest_horizon')} 天步长，MAPE {result['mape']:.1%}"
+            )
+        history_days = 0
+        if result.get("history_start") and result.get("history_end"):
+            history_days = (
+                date.fromisoformat(result["history_end"])
+                - date.fromisoformat(result["history_start"])
+            ).days + 1
+        lines.append(
+            f"【口径】用 {history_days} 天日粒度序列拟合线性趋势与星期因子；"
+            "区间取历史相对残差的 10/90（80%）与 2.5/97.5（95%）分位"
+        )
+        lines.append(
+            "【提示】点预测只含趋势与周内节律，不含运营动作、新剧上线等外生事件，不要当承诺"
+        )
         return "\n".join(lines)
 
     def _compose_prediction(self, state: AgentState) -> str:

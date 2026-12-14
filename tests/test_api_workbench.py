@@ -76,12 +76,25 @@ def test_ask_streams_pipeline_and_result(client: TestClient) -> None:
 
 
 def test_ask_refusal_is_streamed_not_fabricated(client: TestClient) -> None:
-    resp = client.post("/api/ask", json={"question": "预测下周的日活"})
+    resp = client.post("/api/ask", json={"question": "预测下个月的投放ROI"})
     events = _events(resp.text)
     done = [data for event, data in events if event == "done"][-1]
     assert done["route"] == "unsupported"
     assert "不回答" in done["answer"]
     assert not done["rows"]
+
+
+def test_ask_forecast_route_exposes_contract_fields(client: TestClient) -> None:
+    # 7 天小湖不满足 28 天门槛：必须明确"不预测"，而不是硬给一个数
+    resp = client.post("/api/ask", json={"question": "预测下周的日活"})
+    events = _events(resp.text)
+    stages = [data.get("node") for event, data in events if event == "stage"]
+    assert "forecast" in stages
+    done = [data for event, data in events if event == "done"][-1]
+    assert done["route"] == "forecast"
+    assert done["forecast"]["reason"]
+    assert done["rows"] == []
+    assert "不预测" in done["answer"]
 
 
 def test_ask_anomaly_route_returns_signals_field(client: TestClient) -> None:

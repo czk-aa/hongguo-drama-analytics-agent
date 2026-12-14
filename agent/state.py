@@ -34,6 +34,7 @@ class AgentState(TypedDict, total=False):
     per_day_mean: bool
     prediction: dict[str, Any]
     anomalies: list[dict[str, Any]]
+    forecast: dict[str, Any]
     guard: dict[str, Any]
 
     # 输出

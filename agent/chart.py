@@ -22,6 +22,7 @@ KNOWN_TYPES = {
     "funnel",
     "dual_axis",
     "table",
+    "line_band",
 }
 
 UNIT_FORMAT = {
@@ -232,6 +233,8 @@ def validate_spec(plan: ChartPlan) -> list[str]:
         return [f"未知图表类型 {plan.chart_type}"]
     if plan.chart_type == "table":
         return []
+    if plan.chart_type == "line_band":
+        return _validate_layered(plan.spec)
 
     spec = plan.spec
     errors: list[str] = []
@@ -258,4 +261,28 @@ def validate_spec(plan: ChartPlan) -> list[str]:
             field = enc.get("field") if isinstance(enc, dict) else None
             if field and field not in fields and key != "xOffset":
                 errors.append(f"encoding.{key}.field={field} 不在结果列中")
+    return errors
+
+
+def _validate_layered(spec: dict[str, Any]) -> list[str]:
+    """分层（线 + 区间带）只校验必要结构：schema/data/layer 的 mark 与 x、y 编码。"""
+    errors: list[str] = []
+    if spec.get("$schema") != SCHEMA:
+        errors.append("缺少 vega-lite v5 $schema")
+    data = spec.get("data")
+    if not isinstance(data, dict) or not isinstance(data.get("values"), list):
+        errors.append("data.values 必须是数组")
+    layers = spec.get("layer")
+    if not isinstance(layers, list) or not layers:
+        errors.append("分层图缺少 layer")
+        return errors
+    for index, layer in enumerate(layers):
+        if not isinstance(layer, dict):
+            errors.append(f"layer[{index}] 必须是对象")
+            continue
+        if not layer.get("mark"):
+            errors.append(f"layer[{index}] 缺少 mark")
+        encoding = layer.get("encoding")
+        if not isinstance(encoding, dict) or not {"x", "y"} <= set(encoding):
+            errors.append(f"layer[{index}] 缺少 x/y 编码")
     return errors

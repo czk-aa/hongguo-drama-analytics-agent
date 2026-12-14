@@ -1,14 +1,15 @@
 """意图路由 + 指标召回。
 
-路由只有 5 个出口，刻意不做成"让 LLM 自由决定"：
+路由只有 7 个出口，刻意不做成"让 LLM 自由决定"：
     metric       指标查询 —— 首跳强制走语义层，LLM 只填参数不写 SQL
     nl2sql       临时取数 —— 字典覆盖不到的明细/自定义组合，才允许生成 SQL
     rag          口径问答 —— 问"怎么算/什么意思"，答案来自指标字典而非模型记忆
     predict      爆款预测 —— 走已训练的模型给新剧打分，不经过 LLM 生成 SQL
     anomaly      异常归因 —— 规则+MAD 定位异常，按维度拆贡献，不编因果
+    forecast     指标预测 —— 趋势+星期因子分解，给点预测与区间，不靠模型记忆
     unsupported  能力未上线或问题无法识别 —— 明确拒答，绝不编数
 
-优先级：口径问答 > 异常归因 > 爆款预测 > 指标预测（未上线）> 指标查询 > 临时取数 > 拒答。
+优先级：口径问答 > 异常归因 > 爆款预测 > 指标预测 > 指标查询 > 临时取数 > 拒答。
 """
 
 from __future__ import annotations
@@ -16,9 +17,10 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 
+from forecast.model import FORECAST_METRICS
 from semantic.renderer import Metric
 
-ROUTES = ("metric", "nl2sql", "rag", "predict", "anomaly", "unsupported")
+ROUTES = ("metric", "nl2sql", "rag", "predict", "anomaly", "forecast", "unsupported")
 
 _KNOWLEDGE_RE = re.compile(
     r"口径|定义|怎么算|如何计算|怎么统计|什么意思|含义|公式|计算方式|统计规则|怎么定义"
@@ -103,9 +105,21 @@ def route(question: str, metrics: dict[str, Metric]) -> RouteDecision:
         )
 
     if _FORECAST_RE.search(q):
+        if hits and hits[0].metric.metric_id in FORECAST_METRICS:
+            return RouteDecision(
+                "forecast",
+                f"指标预测：{top_name} 历史序列 ≥28 天即用趋势+星期因子外推并做滚动回测",
+                tuple(hits),
+            )
+        if hits:
+            return RouteDecision(
+                "unsupported",
+                f"预测只覆盖已回测的大盘核心指标，{top_name} 不在白名单，不预报",
+                tuple(hits),
+            )
         return RouteDecision(
             "unsupported",
-            "预测能力规划在 M4（需 28 天以上样本做回测），当前明确拒答",
+            "预测需要明确指标；当前只预测指标字典里的大盘指标（未命中指标，不预报）",
             tuple(hits),
         )
 

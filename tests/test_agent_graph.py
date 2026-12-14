@@ -74,11 +74,18 @@ def test_rag_question_uses_dictionary(agent: AnalysisAgent) -> None:
     assert not state.get("sql")
 
 
-def test_forecast_is_refused_without_fabricating(agent: AnalysisAgent) -> None:
+def test_forecast_refuses_on_short_history_instead_of_fabricating(agent: AnalysisAgent) -> None:
     state = agent.ask("预测下周的日活")
+    assert state["route"] == "forecast"
+    assert state["metric_id"] == "growth_dau"
+    assert "不预测" in state["answer"]
+    assert not state.get("rows")
+
+
+def test_forecast_refuses_metric_outside_whitelist(agent: AnalysisAgent) -> None:
+    state = agent.ask("预测下个月的投放ROI")
     assert state["route"] == "unsupported"
     assert "不回答" in state["answer"]
-    assert not state.get("rows")
 
 
 def test_anomaly_question_is_answered(agent: AnalysisAgent) -> None:

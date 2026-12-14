@@ -53,6 +53,15 @@ def load_golden(path: str | Path = GOLDEN_PATH) -> dict[str, Any]:
     return doc
 
 
+def _history_days(agent: AnalysisAgent) -> int:
+    """数据湖里大盘日序列的长度，用于判断预测类用例是否具备样本。"""
+    try:
+        row = agent.con.execute("SELECT count(DISTINCT dt) FROM ads_growth_daily").fetchone()
+    except Exception:
+        return 0
+    return int(row[0]) if row and row[0] is not None else 0
+
+
 def evaluate_case(agent: AnalysisAgent, case: dict[str, Any]) -> CaseResult:
     expected_route = case["route"]
     expected_metric = case.get("metric_id")
@@ -70,6 +79,14 @@ def evaluate_case(agent: AnalysisAgent, case: dict[str, Any]) -> CaseResult:
         result.skipped = True
         result.reason = "离线模式（未配置 LLM），临时取数用例跳过"
         return result
+
+    required_history = case.get("requires_history_days")
+    if required_history:
+        days = _history_days(agent)
+        if days < required_history:
+            result.skipped = True
+            result.reason = f"历史仅 {days} 天，少于 {required_history} 天（预测用例跳过）"
+            return result
 
     state = agent.ask(case["question"])
     rows = state.get("rows") or []
@@ -90,18 +107,20 @@ def evaluate_case(agent: AnalysisAgent, case: dict[str, Any]) -> CaseResult:
         result.ex = route_ok and bool(rows)
     elif expected_route == "rag":
         result.ex = route_ok and metric_ok and bool(answer)
+    elif expected_route == "forecast":
+        result.ex = route_ok and metric_ok and bool(rows) and "预测" in answer
     else:
         result.ex = route_ok
 
     keywords = case.get("expect_keywords") or []
     result.answer_ok = all(kw in answer for kw in keywords)
 
-    if expected_route == "metric" and rows:
+    if expected_route in {"metric", "forecast"} and rows:
         result.chart_ok = bool(chart.get("valid")) and result.chart_type not in {"", "none"}
         expect_chart = case.get("expect_chart")
         if expect_chart:
             result.chart_ok = result.chart_ok and result.chart_type == expect_chart
-    elif expected_route != "metric":
+    elif expected_route not in {"metric", "forecast"}:
         result.chart_ok = True
 
     if expected_route == "unsupported":
@@ -133,7 +152,7 @@ def run(
 
     ex_pool = [r.ex for r in evaluated]
     answer_pool = [r.answer_ok for r in evaluated]
-    chart_pool = [r.chart_ok for r in evaluated if r.expected_route == "metric"]
+    chart_pool = [r.chart_ok for r in evaluated if r.expected_route in {"metric", "forecast"}]
     refusal_pool = [r.refusal_ok for r in evaluated if r.expected_route == "unsupported"]
 
     return {

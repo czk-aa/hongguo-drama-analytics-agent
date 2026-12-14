@@ -12,6 +12,7 @@ from agent.slots import (
     extract_filters,
     extract_slots,
     extract_top_n,
+    parse_horizon,
     parse_period,
 )
 from semantic.renderer import load_metrics
@@ -82,6 +83,21 @@ def test_top_n() -> None:
     assert extract_top_n("播放量是多少") is None
 
 
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("预测明天的日活", 1),
+        ("预测下周的日活", 7),
+        ("预测未来14天的播放量", 14),
+        ("未来两周的播放量", 14),
+        ("预测下个月的投放ROI", 30),
+        ("预测一下播放量", 7),
+    ],
+)
+def test_parse_horizon(text: str, expected: int) -> None:
+    assert parse_horizon(text) == expected
+
+
 def test_metric_matching_prefers_longest_term() -> None:
     hits = match_metrics("播放用户数是多少", METRICS)
     assert hits[0].metric.metric_id == "content_play_uv"
@@ -95,7 +111,9 @@ def test_metric_matching_prefers_longest_term() -> None:
         ("找出最近7天播放量最高的5部剧", "metric"),
         ("完播率的统计口径是什么", "rag"),
         ("卡点转化率的定义", "rag"),
-        ("预测下周的日活", "unsupported"),
+        ("预测下周的日活", "forecast"),
+        ("预测未来14天的播放量", "forecast"),
+        ("预测下个月的投放ROI", "unsupported"),
         ("为什么最近7天付费率下降了", "anomaly"),
         ("最近7天日活的异常波动在哪里", "anomaly"),
         ("统计每个题材的剧集数量", "nl2sql"),

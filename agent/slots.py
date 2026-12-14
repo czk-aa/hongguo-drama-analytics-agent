@@ -188,6 +188,30 @@ def _pad_date(text: str) -> str:
     return f"{y:04d}-{m:02d}-{d:02d}"
 
 
+_HORIZON_RE = re.compile(
+    r"(?:未来|接下来|后面|之后|今后|往后)\s*([0-9]+|[一二两三四五六七八九十]+)\s*(天|日|周|星期|个月)"
+)
+
+
+def parse_horizon(text: str, default: int = 7) -> int:
+    """从"明天 / 下周 / 未来14天 / 下个月"解析预测步长；上限由预测模块把住。"""
+    t = text.strip()
+    if re.search(r"明天|明日", t):
+        return 1
+    m = _HORIZON_RE.search(t)
+    if m:
+        try:
+            n = cn_to_int(m.group(1))
+        except ValueError:
+            return default
+        return n * {"天": 1, "日": 1, "周": 7, "星期": 7, "个月": 30}[m.group(2)]
+    if re.search(r"下周|下星期|下个星期", t):
+        return 7
+    if re.search(r"下个月|下月", t):
+        return 30
+    return default
+
+
 def extract_dimensions(question: str, metric: Metric) -> tuple[str, ...]:
     """抽取用户明确提到的下钻维度，且只保留该指标声明过的维度。"""
     lower = question.lower()
