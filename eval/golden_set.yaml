@@ -239,7 +239,7 @@ cases:
     requires_llm: true
     category: 临时取数
   - id: g034
-    question: 查一下最近7天各城市层级的总观看秒数
+    question: 查一下最近7天各城市层级的播放时长合计
     route: nl2sql
     requires_llm: true
     category: 临时取数

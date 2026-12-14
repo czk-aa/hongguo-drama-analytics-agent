@@ -152,7 +152,9 @@ metrics:
     grain: [dt]
     dimensions: [channel_id, device_type]
     source_table: ads_growth_daily
-    synonyms: [人均单次使用时长, 单次会话时长, 时长, avg session duration]
+    # 同义词里不放"时长"这种 2 字泛词：它会把"播放时长合计"这类临时取数问题
+    # 误吸到指标路由，导致本该 NL2SQL 的问题被按错误指标回答
+    synonyms: [人均单次使用时长, 单次会话时长, 人均使用时长, avg session duration]
     sql: |
       SELECT dt, sum(total_session_sec) / nullIf(sum(session_cnt), 0) AS value
       FROM ads_growth_daily

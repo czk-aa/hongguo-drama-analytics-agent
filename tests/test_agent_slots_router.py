@@ -108,3 +108,10 @@ def test_route(question: str, expected: str) -> None:
 def test_route_flags_ambiguity() -> None:
     decision = route("完播率和播放量哪个高", METRICS)
     assert decision.ambiguity, "两个等长指标同现时应标记歧义"
+
+
+def test_generic_duration_word_does_not_steal_nl2sql_question() -> None:
+    """字典里不能留"时长"这种泛词，否则"播放时长合计"会被误吸到人均使用时长。"""
+    decision = route("查一下最近7天各城市层级的播放时长合计", METRICS)
+    assert decision.route == "nl2sql"
+    assert all(h.metric.metric_id != "growth_avg_session_dur" for h in decision.hits)
