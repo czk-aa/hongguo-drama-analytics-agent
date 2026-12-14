@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate agent web eval test lint ci
+.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate agent web eval predict test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -25,6 +25,7 @@ help:  ## 显示可用命令
 	@echo "agent     自然语言问数（Agent，示例 q=\"最近7天各渠道的完播率\"）"
 	@echo "web       启动对话工作台 http://127.0.0.1:8000"
 	@echo "eval      跑 Golden Set 评测"
+	@echo "predict   爆款预测（前3天表现 -> 后续一周是否进 Top10%）"
 	@echo "test      运行测试"
 	@echo "lint      代码风格检查"
 	@echo "ci        validate + lint + test"
@@ -88,11 +89,14 @@ web:  ## 启动对话工作台（SSE + 图表 + SQL 溯源）
 eval:  ## Golden Set 评测（无密钥时临时取数用例自动跳过）
 	python -m eval.run_eval --lake data/lake
 
+predict:  ## 爆款预测：交叉验证 + 冷启动外推 + 消融
+	python -m predict.cli --lake data/lake --out artifacts/hit_report.json
+
 test:  ## 运行测试
 	python -m pytest tests -q
 
 lint:  ## 代码风格
-	python -m ruff check agent datagen eval semantic scripts tests transform
-	python -m ruff format --check agent datagen eval semantic scripts tests transform
+	python -m ruff check agent api dashboards datagen eval predict semantic scripts tests transform
+	python -m ruff format --check agent api dashboards datagen eval predict semantic scripts tests transform
 
 ci: validate lint test  ## 提交前全量校验

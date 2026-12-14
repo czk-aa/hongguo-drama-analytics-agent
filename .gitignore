@@ -18,6 +18,7 @@ htmlcov/
 data/
 output/
 logs/
+artifacts/
 *.log
 spark-warehouse/
 metastore_db/

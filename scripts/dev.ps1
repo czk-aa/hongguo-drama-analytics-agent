@@ -2,7 +2,7 @@
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('up', 'up-core', 'down', 'clean', 'ps', 'health', 'topics', 'gen', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'validate', 'agent', 'web', 'eval', 'test', 'lint', 'ci')]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'ps', 'health', 'topics', 'gen', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'validate', 'agent', 'web', 'eval', 'predict', 'test', 'lint', 'ci')]
     [string]$Command,
     [string]$Question
 )
@@ -51,9 +51,10 @@ switch ($Command) {
         & python -m agent.cli --lake data/lake $Question
     }
     'eval'      { & python -m eval.run_eval --lake data/lake }
+    'predict'   { & python -m predict.cli --lake data/lake --out artifacts/hit_report.json }
     'web'       { & python -m api.server --lake data/lake --port 8000 }
     'test'      { & python -m pytest tests -q }
-    'lint'      { & python -m ruff check agent datagen eval semantic scripts tests transform; & python -m ruff format --check agent datagen eval semantic scripts tests transform }
+    'lint'      { & python -m ruff check agent api dashboards datagen eval predict semantic scripts tests transform; & python -m ruff format --check agent api dashboards datagen eval predict semantic scripts tests transform }
     'ci' {
         & python scripts/validate_metrics.py --summary
         if ($LASTEXITCODE -ne 0) { throw '指标字典校验失败' }

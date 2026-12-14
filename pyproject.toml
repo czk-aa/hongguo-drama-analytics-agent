@@ -21,6 +21,7 @@ known-first-party = [
     "api",
     "dashboards",
     "datagen",
+    "predict",
     "transform",
     "semantic",
     "validate_metrics",
