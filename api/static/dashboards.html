@@ -324,6 +324,7 @@ function renderTabs() {
     btn.addEventListener('click', () => {
       if (state.key === dash.key) return;
       state.key = dash.key;
+      history.replaceState(null, '', '#' + dash.key);
       renderTabs();
       loadDashboard();
     });
@@ -549,13 +550,17 @@ async function init() {
   await loadHealth();
   try {
     state.dashboards = await (await fetch('/api/dashboards')).json();
-    if (state.dashboards.length && !state.dashboards.some((d) => d.key === state.key)) {
+    const hash = (location.hash || '').replace('#', '');
+    if (hash && state.dashboards.some((d) => d.key === hash)) {
+      state.key = hash;
+    } else if (state.dashboards.length && !state.dashboards.some((d) => d.key === state.key)) {
       state.key = state.dashboards[0].key;
     }
   } catch (err) {
     tablesEl.appendChild(el('div', 'error', '看板列表加载失败：' + err.message));
     return;
   }
+  history.replaceState(null, '', '#' + state.key);
   renderTabs();
   await loadDashboard();
 }

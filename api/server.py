@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel
 
 from agent.graph import AnalysisAgent
@@ -118,6 +118,11 @@ def create_app(
     @app.get("/dashboards")
     def dashboards_page() -> FileResponse:
         return FileResponse(STATIC_DIR / "dashboards.html", headers=NO_CACHE)
+
+    @app.get("/prediction")
+    def prediction_shortcut() -> RedirectResponse:
+        """直达新剧预测榜的短链，方便从工作台/分享链接一键进入。"""
+        return RedirectResponse(url="/dashboards#prediction", status_code=307)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:

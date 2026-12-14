@@ -146,6 +146,18 @@ def test_dashboards_page(client: TestClient) -> None:
     assert "no-cache" in resp.headers.get("cache-control", "")
 
 
+def test_prediction_shortcut_redirects(client: TestClient) -> None:
+    resp = client.get("/prediction", follow_redirects=False)
+    assert resp.status_code in (302, 307)
+    assert resp.headers["location"].endswith("/dashboards#prediction")
+
+
+def test_dashboards_page_supports_deep_link(client: TestClient) -> None:
+    body = client.get("/dashboards").text
+    assert "location.hash" in body
+    assert "history.replaceState" in body
+
+
 def test_dashboards_index(client: TestClient) -> None:
     data = client.get("/api/dashboards").json()
     assert [d["key"] for d in data] == [
