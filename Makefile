@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean ps health logs topics validate test lint ci
+.PHONY: help up up-core down clean ps health logs topics gen rules transform snapshot validate test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -14,6 +14,10 @@ help:  ## 显示可用命令
 	@echo "ps        查看容器状态"
 	@echo "health    逐服务健康检查"
 	@echo "topics    列出 Kafka topic"
+	@echo "gen       生成 ODS 基线数据（30天/30万用户）"
+	@echo "rules     校验五条业务规律"
+	@echo "transform 执行 DWD/DWS 分层加工"
+	@echo "snapshot  打印核心指标快照"
 	@echo "validate  校验指标字典"
 	@echo "test      运行测试"
 	@echo "lint      代码风格检查"
@@ -45,6 +49,18 @@ logs:  ## 跟踪日志（可加 s=kafka）
 topics:  ## Kafka topic 列表
 	$(COMPOSE) exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
 
+gen:  ## 生成 ODS 基线数据
+	python -m datagen.cli gen --days 30 --users 300000 --dramas 800 --lake data/lake
+
+rules:  ## 校验五条业务规律
+	python -m datagen.cli rules --lake data/lake
+
+transform:  ## 执行 DWD/DWS 分层加工
+	python -m transform.cli run --lake data/lake
+
+snapshot:  ## 打印核心指标快照
+	python scripts/metric_snapshot.py --lake data/lake
+
 validate:  ## 校验指标字典
 	python scripts/validate_metrics.py --summary
 
@@ -52,7 +68,7 @@ test:  ## 运行测试
 	python -m pytest tests -q
 
 lint:  ## 代码风格
-	python -m ruff check scripts tests
-	python -m ruff format --check scripts tests
+	python -m ruff check datagen transform scripts tests
+	python -m ruff format --check datagen transform scripts tests
 
 ci: validate lint test  ## 提交前全量校验
