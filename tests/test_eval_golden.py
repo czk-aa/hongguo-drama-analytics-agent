@@ -18,9 +18,11 @@ from semantic.renderer import load_metrics
 def test_golden_set_structure() -> None:
     doc = load_golden()
     cases = doc["cases"]
-    assert len(cases) >= 30, "M3 要求 Golden Set 至少 30 条"
+    assert len(cases) >= 200, "M4 要求 Golden Set 至少 200 条"
     ids = [c["id"] for c in cases]
     assert len(ids) == len(set(ids)), "用例 id 不能重复"
+    questions = [c["question"] for c in cases]
+    assert len(questions) == len(set(questions)), "同一问题不能重复出题"
 
     metrics = load_metrics()
     for case in cases:
@@ -35,12 +37,18 @@ def test_golden_set_structure() -> None:
 def test_offline_eval_on_small_lake(e2e_lake: Path) -> None:
     agent = AnalysisAgent(lake=e2e_lake, today="2026-01-07", use_llm=False)
     try:
-        report = run(agent, load_golden())
+        golden = load_golden()
+        report = run(agent, golden)
     finally:
         agent.close()
 
-    assert report["skipped"] == 8, "6 条临时取数 + 2 条预测用例应在离线/小湖跳过"
-    assert report["evaluated"] == report["total"] - 8
+    expected_skipped = sum(
+        1
+        for case in golden["cases"]
+        if case.get("requires_llm") or case.get("requires_history_days")
+    )
+    assert report["skipped"] == expected_skipped, "离线/小湖应跳过临时取数与长窗口用例"
+    assert report["evaluated"] == report["total"] - expected_skipped
     assert report["ex"]["rate"] == 1.0, report["failures"]
     assert report["chart_validity"]["rate"] == 1.0, report["failures"]
     assert report["refusal_quality"]["rate"] == 1.0, report["failures"]

@@ -1,4 +1,4 @@
-# Golden Set v1（43 条）：M3 验收用的问题清单
+# Golden Set v2（200 条）：M3/M4 验收用的问题清单
 #
 # 设计原则
 #   1. 时间一律用相对表达（"最近7天"），由 --today 或数据湖最新分区决定，换数据集不用改答案
@@ -6,7 +6,8 @@
 #   3. 预期图表按 agent/chart.py 的规则写，规则改了这里必须同步改（否则评测会红）
 #   4. requires_llm: true 的用例在离线模式（无 DEEPSEEK_API_KEY）计为跳过，不算失败
 #
-# 覆盖：指标查询 26 / 口径问答 6 / 临时取数 6 / 拒答 5
+# 覆盖：指标查询 114 / 维度拆解 19 / 口径问答 20 / 临时取数 10 / 异常归因 14 /
+#       指标预测 11 / 爆款预测 4 / 拒答 8
 
 version: 1
 cases:
@@ -311,3 +312,1068 @@ cases:
     expect_keywords: [预测]
     requires_history_days: 28
     category: 指标预测
+
+  # ================= v2 扩充：指标全覆盖 / 维度 / 口径 / 归因 / 预测 / 边界 =================
+  - id: g046
+    question: "最近7天的播放量是多少"
+    route: metric
+    metric_id: content_play_cnt
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g047
+    question: "各渠道最近7天的播放量"
+    route: metric
+    metric_id: content_play_cnt
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g048
+    question: "最近7天的播放用户数是多少"
+    route: metric
+    metric_id: content_play_uv
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g049
+    question: "各渠道最近7天的播放用户数"
+    route: metric
+    metric_id: content_play_uv
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g050
+    question: "近一周的完播率是多少"
+    route: metric
+    metric_id: content_finish_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g051
+    question: "各渠道最近7天的完播率"
+    route: metric
+    metric_id: content_finish_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g052
+    question: "最近7天的3秒跳出率是多少"
+    route: metric
+    metric_id: content_3s_bounce_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g053
+    question: "各渠道最近7天的3秒跳出率"
+    route: metric
+    metric_id: content_3s_bounce_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g054
+    question: "最近7天的集均观看时长是多少"
+    route: metric
+    metric_id: content_avg_watch_sec
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g055
+    question: "各渠道最近7天的集均观看时长"
+    route: metric
+    metric_id: content_avg_watch_sec
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g056
+    question: "最近7天的集均播放量是多少"
+    route: metric
+    metric_id: content_ep_play_avg
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g057
+    question: "最近30天的集均播放量"
+    route: metric
+    metric_id: content_ep_play_avg
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g058
+    question: "最近7天的追剧率是多少"
+    route: metric
+    metric_id: content_binge_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g059
+    question: "各渠道最近7天的追剧率"
+    route: metric
+    metric_id: content_binge_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g060
+    question: "最近7天的付费卡点转化率是多少"
+    route: metric
+    metric_id: content_pay_node_cvr
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g061
+    question: "最近30天的付费卡点转化率"
+    route: metric
+    metric_id: content_pay_node_cvr
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g062
+    question: "最近7天的爆款率是多少"
+    route: metric
+    metric_id: content_hit_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g063
+    question: "最近30天的爆款率"
+    route: metric
+    metric_id: content_hit_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g064
+    question: "最近7天的拖动跳过率是多少"
+    route: metric
+    metric_id: content_skip_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g065
+    question: "各渠道最近7天的拖动跳过率"
+    route: metric
+    metric_id: content_skip_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g066
+    question: "最近7天的评论互动率是多少"
+    route: metric
+    metric_id: content_comment_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g067
+    question: "各渠道最近7天的评论互动率"
+    route: metric
+    metric_id: content_comment_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g068
+    question: "最近7天的分享率是多少"
+    route: metric
+    metric_id: content_share_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g069
+    question: "各渠道最近7天的分享率"
+    route: metric
+    metric_id: content_share_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g070
+    question: "最近7天的日活跃用户数是多少"
+    route: metric
+    metric_id: growth_dau
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g071
+    question: "各渠道最近7天的日活跃用户数"
+    route: metric
+    metric_id: growth_dau
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g072
+    question: "最近7天的月活跃用户数是多少"
+    route: metric
+    metric_id: growth_mau
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g073
+    question: "各渠道最近7天的月活跃用户数"
+    route: metric
+    metric_id: growth_mau
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g074
+    question: "最近7天的新增用户数是多少"
+    route: metric
+    metric_id: growth_new_user_cnt
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g075
+    question: "各渠道最近7天的新增用户数"
+    route: metric
+    metric_id: growth_new_user_cnt
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g076
+    question: "最近7天的次日留存率是多少"
+    route: metric
+    metric_id: growth_retention_d1
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g077
+    question: "各渠道最近7天的次日留存率"
+    route: metric
+    metric_id: growth_retention_d1
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g078
+    question: "最近7天的7日留存率是多少"
+    route: metric
+    metric_id: growth_retention_d7
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g079
+    question: "各渠道最近7天的7日留存率"
+    route: metric
+    metric_id: growth_retention_d7
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g080
+    question: "最近7天的30日留存率是多少"
+    route: metric
+    metric_id: growth_retention_d30
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g081
+    question: "各渠道最近7天的30日留存率"
+    route: metric
+    metric_id: growth_retention_d30
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g082
+    question: "最近7天的裂变系数是多少"
+    route: metric
+    metric_id: growth_k_factor
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g083
+    question: "各渠道最近7天的裂变系数"
+    route: metric
+    metric_id: growth_k_factor
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g084
+    question: "最近7天的活跃度是多少"
+    route: metric
+    metric_id: growth_stickiness
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g085
+    question: "各渠道最近7天的活跃度"
+    route: metric
+    metric_id: growth_stickiness
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g086
+    question: "最近7天的人均单次使用时长是多少"
+    route: metric
+    metric_id: growth_avg_session_dur
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g087
+    question: "各渠道最近7天的人均单次使用时长"
+    route: metric
+    metric_id: growth_avg_session_dur
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g088
+    question: "最近7天的人均会话次数是多少"
+    route: metric
+    metric_id: growth_session_per_user
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g089
+    question: "各渠道最近7天的人均会话次数"
+    route: metric
+    metric_id: growth_session_per_user
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g090
+    question: "最近7天的总收入是多少"
+    route: metric
+    metric_id: mon_revenue
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g091
+    question: "各渠道最近7天的总收入"
+    route: metric
+    metric_id: mon_revenue
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g092
+    question: "最近7天的ARPU是多少"
+    route: metric
+    metric_id: mon_arpu
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g093
+    question: "各渠道最近7天的ARPU"
+    route: metric
+    metric_id: mon_arpu
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g094
+    question: "最近7天的ARPPU是多少"
+    route: metric
+    metric_id: mon_arppu
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g095
+    question: "各渠道最近7天的ARPPU"
+    route: metric
+    metric_id: mon_arppu
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g096
+    question: "最近7天的付费率是多少"
+    route: metric
+    metric_id: mon_pay_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g097
+    question: "各渠道最近7天的付费率"
+    route: metric
+    metric_id: mon_pay_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g098
+    question: "最近7天的RPM是多少"
+    route: metric
+    metric_id: mon_rpm
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g099
+    question: "各渠道最近7天的RPM"
+    route: metric
+    metric_id: mon_rpm
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g100
+    question: "最近7天的90日LTV是多少"
+    route: metric
+    metric_id: mon_ltv_90
+    expect_keywords: [口径]
+    requires_history_days: 90
+    category: 指标查询
+
+  - id: g101
+    question: "最近30天的90日LTV"
+    route: metric
+    metric_id: mon_ltv_90
+    expect_keywords: [口径]
+    requires_history_days: 90
+    category: 指标查询
+
+  - id: g102
+    question: "最近7天的人均解锁集数是多少"
+    route: metric
+    metric_id: mon_unlock_ep_avg
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g103
+    question: "最近30天的人均解锁集数"
+    route: metric
+    metric_id: mon_unlock_ep_avg
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g104
+    question: "最近7天的会员开通转化率是多少"
+    route: metric
+    metric_id: mon_member_cvr
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g105
+    question: "各渠道最近7天的会员开通转化率"
+    route: metric
+    metric_id: mon_member_cvr
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g106
+    question: "最近7天的退款率是多少"
+    route: metric
+    metric_id: mon_refund_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g107
+    question: "各渠道最近7天的退款率"
+    route: metric
+    metric_id: mon_refund_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g108
+    question: "最近7天的卡点客单价是多少"
+    route: metric
+    metric_id: mon_pay_node_price
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g109
+    question: "各渠道最近7天的卡点客单价"
+    route: metric
+    metric_id: mon_pay_node_price
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g110
+    question: "最近7天的上新剧集数是多少"
+    route: metric
+    metric_id: ops_new_drama_cnt
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g111
+    question: "最近30天的上新剧集数"
+    route: metric
+    metric_id: ops_new_drama_cnt
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g112
+    question: "最近7天的推送到达率是多少"
+    route: metric
+    metric_id: ops_push_arrive_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g113
+    question: "最近30天的推送到达率"
+    route: metric
+    metric_id: ops_push_arrive_rate
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g114
+    question: "最近7天的活动参与用户数是多少"
+    route: metric
+    metric_id: ops_activity_participation_uv
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g115
+    question: "最近30天的活动参与用户数"
+    route: metric
+    metric_id: ops_activity_participation_uv
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g116
+    question: "最近7天的投放消耗是多少"
+    route: metric
+    metric_id: ads_spend
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g117
+    question: "各渠道最近7天的投放消耗"
+    route: metric
+    metric_id: ads_spend
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g118
+    question: "近一周的投放ROI是多少"
+    route: metric
+    metric_id: ads_roi
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g119
+    question: "各渠道最近7天的投放ROI"
+    route: metric
+    metric_id: ads_roi
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g120
+    question: "最近7天的获客成本是多少"
+    route: metric
+    metric_id: ads_cac
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g121
+    question: "各渠道最近7天的获客成本"
+    route: metric
+    metric_id: ads_cac
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g122
+    question: "最近7天的回本周期是多少"
+    route: metric
+    metric_id: ads_payback_days
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g123
+    question: "各渠道最近7天的回本周期"
+    route: metric
+    metric_id: ads_payback_days
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g124
+    question: "最近7天的eCPM是多少"
+    route: metric
+    metric_id: ads_ecpm
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g125
+    question: "各渠道最近7天的eCPM"
+    route: metric
+    metric_id: ads_ecpm
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g126
+    question: "最近7天的广告点击率是多少"
+    route: metric
+    metric_id: ads_ctr
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g127
+    question: "各渠道最近7天的广告点击率"
+    route: metric
+    metric_id: ads_ctr
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g128
+    question: "最近7天的新客付费转化率是多少"
+    route: metric
+    metric_id: ads_new_pay_cvr
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g129
+    question: "各渠道最近7天的新客付费转化率"
+    route: metric
+    metric_id: ads_new_pay_cvr
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g130
+    question: "各题材最近7天的播放量"
+    route: metric
+    metric_id: content_play_cnt
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g131
+    question: "各城市层级最近7天的播放量"
+    route: metric
+    metric_id: content_play_cnt
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g132
+    question: "各设备类型最近7天的播放量"
+    route: metric
+    metric_id: content_play_cnt
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g133
+    question: "各设备类型的完播率"
+    route: metric
+    metric_id: content_finish_rate
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g134
+    question: "各题材最近7天的追剧率"
+    route: metric
+    metric_id: content_binge_rate
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g135
+    question: "各设备类型最近7天的拖动跳过率"
+    route: metric
+    metric_id: content_skip_rate
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g136
+    question: "各题材最近7天的评论互动率"
+    route: metric
+    metric_id: content_comment_rate
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g137
+    question: "各城市层级最近7天的日活"
+    route: metric
+    metric_id: growth_dau
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g138
+    question: "各设备类型最近7天的日活"
+    route: metric
+    metric_id: growth_dau
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g139
+    question: "各城市层级最近7天的新增用户数"
+    route: metric
+    metric_id: growth_new_user_cnt
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g140
+    question: "按渠道看最近7天的7日留存率"
+    route: metric
+    metric_id: growth_retention_d7
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g141
+    question: "各城市层级最近7天的活跃度"
+    route: metric
+    metric_id: growth_stickiness
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g142
+    question: "各题材最近7天的收入"
+    route: metric
+    metric_id: mon_revenue
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g143
+    question: "各付费类型最近7天的收入"
+    route: metric
+    metric_id: mon_revenue
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g144
+    question: "各付费类型的ARPPU"
+    route: metric
+    metric_id: mon_arppu
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g145
+    question: "各付费类型最近7天的退款率"
+    route: metric
+    metric_id: mon_refund_rate
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g146
+    question: "各题材最近7天的RPM"
+    route: metric
+    metric_id: mon_rpm
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g147
+    question: "各投放计划最近7天的投放消耗"
+    route: metric
+    metric_id: ads_spend
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g148
+    question: "各投放计划最近7天的ROI"
+    route: metric
+    metric_id: ads_roi
+    expect_keywords: [口径]
+    category: 维度拆解
+
+  - id: g149
+    question: "月活跃用户数的统计口径是什么"
+    route: rag
+    metric_id: growth_mau
+    category: 口径问答
+
+  - id: g150
+    question: "总收入的统计口径是什么"
+    route: rag
+    metric_id: mon_revenue
+    category: 口径问答
+
+  - id: g151
+    question: "获客成本的统计口径是什么"
+    route: rag
+    metric_id: ads_cac
+    category: 口径问答
+
+  - id: g152
+    question: "3秒跳出率的统计口径是什么"
+    route: rag
+    metric_id: content_3s_bounce_rate
+    category: 口径问答
+
+  - id: g153
+    question: "90日LTV的统计口径是什么"
+    route: rag
+    metric_id: mon_ltv_90
+    category: 口径问答
+
+  - id: g154
+    question: "eCPM的统计口径是什么"
+    route: rag
+    metric_id: ads_ecpm
+    category: 口径问答
+
+  - id: g155
+    question: "裂变系数的统计口径是什么"
+    route: rag
+    metric_id: growth_k_factor
+    category: 口径问答
+
+  - id: g156
+    question: "拖动跳过率的统计口径是什么"
+    route: rag
+    metric_id: content_skip_rate
+    category: 口径问答
+
+  - id: g157
+    question: "会员开通转化率的统计口径是什么"
+    route: rag
+    metric_id: mon_member_cvr
+    category: 口径问答
+
+  - id: g158
+    question: "推送到达率的统计口径是什么"
+    route: rag
+    metric_id: ops_push_arrive_rate
+    category: 口径问答
+
+  - id: g159
+    question: "评论互动率的统计口径是什么"
+    route: rag
+    metric_id: content_comment_rate
+    category: 口径问答
+
+  - id: g160
+    question: "7日留存率的统计口径是什么"
+    route: rag
+    metric_id: growth_retention_d7
+    category: 口径问答
+
+  - id: g161
+    question: "退款率的统计口径是什么"
+    route: rag
+    metric_id: mon_refund_rate
+    category: 口径问答
+
+  - id: g162
+    question: "新客付费转化率的统计口径是什么"
+    route: rag
+    metric_id: ads_new_pay_cvr
+    category: 口径问答
+
+  - id: g163
+    question: "为什么最近7天日活跃用户数下降了"
+    route: anomaly
+    metric_id: growth_dau
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g164
+    question: "为什么最近7天月活跃用户数下降了"
+    route: anomaly
+    metric_id: growth_mau
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g165
+    question: "为什么最近7天新增用户数下降了"
+    route: anomaly
+    metric_id: growth_new_user_cnt
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g166
+    question: "为什么最近7天总收入下降了"
+    route: anomaly
+    metric_id: mon_revenue
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g167
+    question: "最近一周付费率为什么下降了"
+    route: anomaly
+    metric_id: mon_pay_rate
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g168
+    question: "为什么最近7天ARPU下降了"
+    route: anomaly
+    metric_id: mon_arpu
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g169
+    question: "为什么最近7天播放量下降了"
+    route: anomaly
+    metric_id: content_play_cnt
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g170
+    question: "为什么最近7天完播率下降了"
+    route: anomaly
+    metric_id: content_finish_rate
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g171
+    question: "为什么最近7天追剧率下降了"
+    route: anomaly
+    metric_id: content_binge_rate
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g172
+    question: "为什么最近7天投放消耗下降了"
+    route: anomaly
+    metric_id: ads_spend
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g173
+    question: "为什么最近7天投放ROI下降了"
+    route: anomaly
+    metric_id: ads_roi
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g174
+    question: "为什么最近7天爆款率下降了"
+    route: anomaly
+    metric_id: content_hit_rate
+    expect_keywords: [异常]
+    category: 异常归因
+
+  - id: g175
+    question: "预测未来7天的日活"
+    route: forecast
+    metric_id: growth_dau
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g176
+    question: "预测下周的播放量"
+    route: forecast
+    metric_id: content_play_cnt
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g177
+    question: "未来14天的收入"
+    route: forecast
+    metric_id: mon_revenue
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g178
+    question: "预测下个月的新增用户数"
+    route: forecast
+    metric_id: growth_new_user_cnt
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g179
+    question: "预测未来30天的付费率"
+    route: forecast
+    metric_id: mon_pay_rate
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g180
+    question: "明天日活预计多少"
+    route: forecast
+    metric_id: growth_dau
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g181
+    question: "未来7天的收入"
+    route: forecast
+    metric_id: mon_revenue
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g182
+    question: "预测未来14天的新增用户数"
+    route: forecast
+    metric_id: growth_new_user_cnt
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g183
+    question: "下周的完播率"
+    route: forecast
+    metric_id: content_finish_rate
+    expect_keywords: [预测]
+    requires_history_days: 28
+    category: 指标预测
+
+  - id: g184
+    question: "最近上线的新剧里哪些最可能爆"
+    route: predict
+    category: 爆款预测
+
+  - id: g185
+    question: "预测一下这批新剧会不会爆"
+    route: predict
+    category: 爆款预测
+
+  - id: g186
+    question: "哪些新剧有爆款潜力"
+    route: predict
+    category: 爆款预测
+
+  - id: g187
+    question: "帮我挑最近上线的爆款剧"
+    route: predict
+    category: 爆款预测
+
+  - id: g188
+    question: "统计每个渠道的订单数"
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+
+  - id: g189
+    question: "统计每个城市的支付订单数"
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+
+  - id: g190
+    question: "列出最近7天各设备类型的启动次数"
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+
+  - id: g191
+    question: "查一下最近7天各投放计划的曝光明细"
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+
+  - id: g192
+    question: "今天的股价是多少"
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+
+  - id: g193
+    question: "推荐几部好看的短剧"
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+
+  - id: g194
+    question: "帮我画一张组织架构图"
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+
+  - id: g195
+    question: "统计一下竞品的市场份额"
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+
+  - id: g196
+    question: "预测下个月的获客成本"
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+
+  - id: g197
+    question: "预估下个月的投放消耗"
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+
+  - id: g198
+    question: "上周的日活是多少"
+    route: metric
+    metric_id: growth_dau
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g199
+    question: "昨天的总收入"
+    route: metric
+    metric_id: mon_revenue
+    expect_keywords: [口径]
+    category: 指标查询
+
+  - id: g200
+    question: "近30天的付费率"
+    route: metric
+    metric_id: mon_pay_rate
+    expect_keywords: [口径]
+    category: 指标查询

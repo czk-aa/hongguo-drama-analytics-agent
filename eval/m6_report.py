@@ -76,7 +76,7 @@ LEGIT = [
 
 SUITE_FACTS = {
     "tests": 261,
-    "coverage": 0.752,
+    "coverage": 0.759,
     "ci": "Ubuntu + Windows 双平台工作流已入库（未在托管平台跑过）",
 }
 
@@ -380,7 +380,7 @@ def render_markdown(data: dict[str, Any]) -> str:
     else:
         lines.append("失败用例：0 条。")
     if golden["skipped"]:
-        lines += ["", "跳过用例（离线模式缺 LLM）："]
+        lines += ["", "跳过用例（样本或模型条件不满足）："]
         for item in golden["skipped_cases"]:
             lines.append(f"- {item['id']} {item['question']}：{item['reason']}")
     lines += [
@@ -445,7 +445,7 @@ def render_markdown(data: dict[str, Any]) -> str:
         "",
         "- 数据为仿真；真实数据只通过 ODS 契约导入，没有爬虫。",
         "- 预测不含运营动作/新剧上线等外生事件，区间来自历史残差分位。",
-        "- Golden Set 45 条，规划目标 200 条，仍在扩充。",
+        "- Golden Set 200 条已覆盖 42 个指标与全部路由；90 日 LTV 类指标需更长数据窗口，当前自动跳过。",
         "- Airflow/Docker 链路仍是骨架，本地以脚本串行执行。",
         "",
         "## 12. 复现",

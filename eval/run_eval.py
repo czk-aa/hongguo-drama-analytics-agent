@@ -85,7 +85,7 @@ def evaluate_case(agent: AnalysisAgent, case: dict[str, Any]) -> CaseResult:
         days = _history_days(agent)
         if days < required_history:
             result.skipped = True
-            result.reason = f"历史仅 {days} 天，少于 {required_history} 天（预测用例跳过）"
+            result.reason = f"历史仅 {days} 天，少于 {required_history} 天（长窗口用例跳过）"
             return result
 
     state = agent.ask(case["question"])
