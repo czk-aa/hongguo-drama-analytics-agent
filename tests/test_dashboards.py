@@ -52,6 +52,8 @@ def test_config_references_valid_metrics_and_modes() -> None:
                 assert table["dim"] in metric.dimensions or table["dim"] in metric.grain, (
                     f"{metric_id} 不支持维度 {table['dim']}"
                 )
+        for metric_id in (dash.get("alerts") or {}).get("metrics", []):
+            assert metric_id in METRICS, f"{dash['key']} 告警指标不存在：{metric_id}"
 
 
 def test_mode_resolution_rules() -> None:
@@ -86,6 +88,19 @@ def test_dashboard_builds_with_auditable_sql(dash: dict, con) -> None:
         assert table["columns"]
         for sql in table["sqls"]:
             assert check(sql, today=END).ok
+
+    alerts = data["alerts"]
+    assert alerts and alerts["available"] is True
+    assert alerts["scanned_metrics"] == dash["alerts"]["metrics"]
+    assert "3.5×MAD" in alerts["note"]
+    assert alerts["count"] == len(alerts["events"])
+    for event in alerts["events"]:
+        assert START <= event["dt"] <= END
+        assert event["metric_id"] in dash["alerts"]["metrics"]
+        assert event["change_display"].endswith("%")
+        assert event["metric_name"] in event["brief"]
+        assert event["methods"]
+        assert check(event["sql"], today=END).ok, "告警序列 SQL 必须可审计"
 
 
 def test_ratio_kpis_stay_in_range(con) -> None:
@@ -180,6 +195,8 @@ def test_dashboard_payload(client: TestClient) -> None:
     assert data["kpis"][0]["value"] > 0
     assert data["trends"][0]["rows"]
     assert data["tables"][0]["rows"]
+    assert data["alerts"] is not None
+    assert data["alerts"]["count"] == len(data["alerts"]["events"])
     assert data["prediction"] is None
 
 

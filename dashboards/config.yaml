@@ -26,6 +26,11 @@ dashboards:
         dim: channel_id
         metrics: [growth_dau, growth_new_user_cnt, mon_revenue]
         limit: 8
+    alerts:
+      title: 大盘异常告警
+      metrics: [growth_dau, mon_revenue, mon_pay_rate]
+      history_days: 30
+      top: 5
 
   - key: content
     title: 内容
@@ -43,6 +48,11 @@ dashboards:
         dim: drama_id
         metrics: [content_play_cnt, content_finish_rate, content_binge_rate]
         limit: 10
+    alerts:
+      title: 内容异常告警
+      metrics: [content_play_cnt, content_finish_rate]
+      history_days: 30
+      top: 5
 
   - key: growth
     title: 增长
@@ -60,6 +70,11 @@ dashboards:
         dim: channel_id
         metrics: [growth_new_user_cnt, growth_retention_d1]
         limit: 8
+    alerts:
+      title: 增长异常告警
+      metrics: [growth_dau, growth_new_user_cnt]
+      history_days: 30
+      top: 5
 
   - key: monetization
     title: 变现
@@ -77,6 +92,11 @@ dashboards:
         dim: genre
         metrics: [mon_revenue, mon_pay_rate]
         limit: 8
+    alerts:
+      title: 变现异常告警
+      metrics: [mon_revenue, mon_pay_rate]
+      history_days: 30
+      top: 5
 
   - key: traffic
     title: 投放
@@ -94,6 +114,11 @@ dashboards:
         dim: channel_id
         metrics: [ads_spend, ads_roi, ads_cac]
         limit: 8
+    alerts:
+      title: 投放异常告警
+      metrics: [ads_spend, ads_roi]
+      history_days: 30
+      top: 5
 
   # 预测类看板没有指标 KPI/趋势，只有一个预测榜 + 模型自检
   - key: prediction

@@ -18,6 +18,9 @@ import yaml
 from agent.chart import ChartPlan, build_chart, validate_spec
 from agent.predict_tool import HitPredictor, PredictorNotReady
 from agent.semantic import build_aggregate_sql, execute
+from anomaly.attribute import attribute as attribute_dimension
+from anomaly.attribute import pick_dimension
+from anomaly.detect import detect_series, load_series
 from semantic.format import DIM_LABELS, fmt_value
 from semantic.renderer import Metric
 
@@ -199,6 +202,104 @@ def _table(
     }
 
 
+def _alert_block(
+    con: Any, metrics: dict[str, Metric], spec: dict[str, Any], start: str, end: str
+) -> dict[str, Any]:
+    """异常告警区块：检测 + Top1 维度归因 + 一句话简报，去重按"指标×日期"。
+
+    告警不写自己的 SQL：序列与归因都复用 anomaly 模块，保证看板告警和
+    问 Agent"为什么跌了"拿到的是同一套判定。
+    """
+    metric_ids = list(spec.get("metrics", []))
+    history = int(spec.get("history_days", 30))
+    scan_start = (date.fromisoformat(end) - timedelta(days=history - 1)).isoformat()
+
+    merged: dict[tuple[str, str], dict[str, Any]] = {}
+    for metric_id in metric_ids:
+        metric = metrics[metric_id]
+        params = {"window_days": str(history)}
+        sql = build_aggregate_sql(metric, scan_start, end, ("dt",), params=params)
+        points = load_series(con, metric, scan_start, end, history)
+        for anomaly in detect_series(metric, points):
+            if not (start <= anomaly.dt <= end):
+                continue
+            key = (anomaly.metric_id, anomaly.dt)
+            existing = merged.get(key)
+            methods = {anomaly.method}
+            if existing:
+                methods |= set(existing["methods"])
+                if anomaly.level != "rule" and existing["level"] == "rule":
+                    continue
+            merged[key] = {
+                "metric_id": anomaly.metric_id,
+                "metric_name": anomaly.metric_name,
+                "unit": metric.unit,
+                "dt": anomaly.dt,
+                "baseline_dt": anomaly.baseline_dt,
+                "level": anomaly.level,
+                "methods": sorted(methods),
+                "value": anomaly.value,
+                "value_display": fmt_value(anomaly.value, metric.unit),
+                "change_pct": anomaly.change_pct,
+                "change_display": f"{anomaly.change_pct:+.1%}",
+                "sql": sql,
+            }
+
+    events: list[dict[str, Any]] = []
+    for item in sorted(merged.values(), key=lambda row: row["dt"], reverse=True):
+        metric = metrics[item["metric_id"]]
+        dim = pick_dimension(metric)
+        attribution = (
+            attribute_dimension(
+                con,
+                metric,
+                dim,
+                item["dt"],
+                item["baseline_dt"],
+                history,
+                top_n=1,
+            )
+            if dim
+            else None
+        )
+        top = attribution.rows[0] if attribution and attribution.rows else None
+        dim_label = DIM_LABELS.get(dim, dim) if dim else ""
+        if top:
+            share = f"，贡献 {top.contribution:.0%}" if top.contribution is not None else ""
+            item["attribution"] = {
+                "dim": dim,
+                "dim_label": dim_label,
+                "dim_value": top.dim_value,
+                "delta": top.delta,
+                "delta_display": fmt_value(top.delta, metric.unit),
+                "contribution": top.contribution,
+                "baseline_dt": attribution.baseline_dt,
+            }
+            item["brief"] = (
+                f"{item['dt']} {item['metric_name']} {item['value_display']}"
+                f"（{item['change_display']}）；主要变化来自 "
+                f"{dim_label}={top.dim_value}（{fmt_value(top.delta, metric.unit)}{share}）"
+            )
+        else:
+            item["attribution"] = None
+            item["brief"] = (
+                f"{item['dt']} {item['metric_name']} {item['value_display']}"
+                f"（{item['change_display']}）；该指标没有可下钻维度，无法拆解"
+            )
+        events.append(item)
+
+    limit = int(spec.get("top", 5))
+    return {
+        "title": spec.get("title", "异常告警"),
+        "available": True,
+        "window": {"start": start, "end": end, "history_days": history},
+        "scanned_metrics": metric_ids,
+        "count": len(events),
+        "events": events[:limit],
+        "note": "判定：日环比跌幅>20%（规则）或同星期中位数基线偏离>3.5×MAD（统计）；按指标×日期去重，只展示区间内信号",
+    }
+
+
 @lru_cache(maxsize=8)
 def _predictor(lake: str, feature_days: int, label_days: int, top_ratio: float) -> HitPredictor:
     """看板进程内复用同一个预测器：训练一次，切标签页不重复训练。"""
@@ -328,6 +429,9 @@ def build_dashboard(
         "start": start,
         "end": end,
         "days": days,
+        "alerts": _alert_block(con, metrics, spec["alerts"], start, end)
+        if spec.get("alerts")
+        else None,
         "kpis": [
             _kpi(con, metrics[item["metric"]], start, end, days, item)
             for item in spec.get("kpis", [])

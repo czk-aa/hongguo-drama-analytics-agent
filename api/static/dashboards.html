@@ -140,6 +140,32 @@
     background: #fafbfc;
   }
   .verified { color: var(--muted); font-size: 12px; margin: 4px 0 12px; line-height: 1.6; }
+  .alert-bar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
+  .alert-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--accent);
+    border-radius: 10px;
+    padding: 10px 14px;
+    font-size: 12px;
+    line-height: 1.6;
+    box-shadow: var(--shadow);
+  }
+  .alert-row .when { color: var(--muted); white-space: nowrap; }
+  .alert-row .what { flex: 1; }
+  .alert-row .src { color: var(--muted); font-size: 11px; margin-top: 2px; }
+  .alert-empty {
+    background: var(--card);
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+    padding: 12px 14px;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+  }
   table.data td.prob { font-weight: 600; color: var(--accent); }
   .tag-ok { color: var(--ok); background: #eafaf3; }
   .tag-bad { color: var(--muted); background: #f2f3f5; }
@@ -246,6 +272,8 @@
     <p id="subtitle"></p>
     <span class="range-info" id="range-info"></span>
   </div>
+  <div class="section-title" id="alertTitle">异常告警</div>
+  <section class="alert-bar" id="alerts"></section>
   <section class="kpis" id="kpis"></section>
   <div class="section-title" id="trendTitle">趋势</div>
   <section class="charts" id="trends"></section>
@@ -426,6 +454,41 @@ function renderTables(data) {
   }
 }
 
+function renderAlerts(data) {
+  const box = document.getElementById('alerts');
+  const titleEl = document.getElementById('alertTitle');
+  box.innerHTML = '';
+  const alerts = data.alerts;
+  if (!alerts) {
+    titleEl.style.display = 'none';
+    box.style.display = 'none';
+    return;
+  }
+  titleEl.style.display = '';
+  box.style.display = 'flex';
+  titleEl.textContent = alerts.count ? `${alerts.title}（${alerts.count} 条）` : `${alerts.title}（无）`;
+
+  if (!alerts.count) {
+    box.appendChild(el('div', 'alert-empty',
+      `扫描 ${alerts.window.start} ~ ${alerts.window.end}（回看 ${alerts.window.history_days} 天）：${alerts.note}`));
+    return;
+  }
+  for (const event of alerts.events || []) {
+    const row = el('div', 'alert-row');
+    row.appendChild(el('span', 'when', event.dt));
+    const what = el('div', 'what');
+    what.appendChild(el('span', null, event.brief));
+    if (event.methods && event.methods.length) {
+      what.appendChild(el('div', 'src', '判定：' + event.methods.join('；')));
+    }
+    row.appendChild(what);
+    const tag = el('span', 'tag', event.level === 'rule' ? '规则层' : '统计层');
+    row.appendChild(tag);
+    box.appendChild(row);
+  }
+  box.appendChild(el('div', 'alert-empty', alerts.note));
+}
+
 function renderPrediction(data) {
   const box = document.getElementById('predictions');
   const titleEl = document.getElementById('predictTitle');
@@ -528,6 +591,7 @@ async function loadDashboard() {
     document.getElementById('range-info').textContent = `${data.start} ~ ${data.end}（${data.days} 天）`;
     document.getElementById('trendTitle').style.display = (data.trends || []).length ? '' : 'none';
     document.getElementById('tableTitle').style.display = (data.tables || []).length ? '' : 'none';
+    renderAlerts(data);
     renderKpis(data);
     await renderTrends(data);
     renderTables(data);
@@ -540,6 +604,8 @@ async function loadDashboard() {
     tablesEl.innerHTML = '';
     document.getElementById('predictions').innerHTML = '';
     document.getElementById('predictTitle').style.display = 'none';
+    document.getElementById('alerts').innerHTML = '';
+    document.getElementById('alertTitle').style.display = 'none';
     tablesEl.appendChild(el('div', 'error', '看板加载失败：' + err.message));
   } finally {
     loadingEl.classList.remove('on');
