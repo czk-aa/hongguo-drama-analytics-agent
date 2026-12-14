@@ -166,23 +166,189 @@
     .composer { padding: 10px 14px 12px; }
     .bubble { max-width: 100%; }
   }
+
+  /* ---------- 视觉打磨：统一令牌、层级与微交互 ---------- */
+  :root {
+    --soft: #fafbfc;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, .05);
+    --shadow-md: 0 14px 34px -18px rgba(15, 23, 42, .28);
+    --ring: 0 0 0 3px rgba(217, 43, 43, .12);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1116;
+      --card: #161a21;
+      --line: #262c37;
+      --text: #e7eaf0;
+      --muted: #98a2b3;
+      --accent: #ff5d62;
+      --accent-soft: #2a1518;
+      --ok: #3ddc97;
+      --warn: #f5a524;
+      --err: #ff6b70;
+      --soft: #1b2029;
+      --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
+      --shadow-md: 0 18px 44px -20px rgba(0, 0, 0, .75);
+      --ring: 0 0 0 3px rgba(255, 93, 98, .2);
+    }
+    body { color-scheme: dark; }
+  }
+  body { -webkit-font-smoothing: antialiased; }
+  header { position: sticky; top: 0; z-index: 10; box-shadow: var(--shadow-sm); }
+  .brand .dot { box-shadow: 0 0 0 4px var(--accent-soft); }
+  .nav-link { transition: background .15s, transform .15s; }
+  .nav-link:hover { transform: translateY(-1px); }
+  .welcome {
+    position: relative;
+    overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .welcome::after {
+    content: "";
+    position: absolute;
+    right: -70px;
+    bottom: -100px;
+    width: 280px;
+    height: 280px;
+    border-radius: 50%;
+    background: radial-gradient(circle, var(--accent-soft), transparent 68%);
+    pointer-events: none;
+  }
+  .welcome h1 { font-size: 22px; letter-spacing: -.01em; }
+  .welcome p { font-size: 13px; }
+  .capabilities { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
+  .cap {
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px dashed var(--line);
+    border-radius: 999px;
+    padding: 3px 10px;
+    background: var(--soft);
+  }
+  .examples-label { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
+  .examples button {
+    transition: transform .15s ease, border-color .15s, color .15s, background .15s;
+  }
+  .examples button:hover { transform: translateY(-1px); background: var(--accent-soft); }
+  .bubble { box-shadow: var(--shadow-sm); }
+  .user .bubble {
+    background: linear-gradient(135deg, var(--accent), #b81f24);
+    box-shadow: var(--shadow-md);
+  }
+  .assistant .bubble { padding: 16px 18px; }
+  .stage { display: inline-flex; align-items: center; gap: 6px; transition: color .2s, border-color .2s, background .2s; }
+  .stage::before {
+    content: "";
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .4;
+  }
+  .stage.active::before { opacity: 1; animation: pulse 1s ease-in-out infinite; }
+  .stage.done::before { opacity: 1; }
+  @keyframes pulse {
+    0%, 100% { transform: scale(.7); opacity: .45; }
+    50% { transform: scale(1.15); opacity: 1; }
+  }
+  .route-line {
+    display: inline-block;
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 4px 10px;
+    margin-bottom: 12px;
+  }
+  .answer { white-space: pre-wrap; }
+  .answer .sec { margin: 2px 0 10px; }
+  .answer .sec-label { color: var(--accent); font-weight: 600; margin-right: 8px; }
+  .answer .sec-line {
+    color: var(--text);
+    padding-left: 10px;
+    border-left: 2px solid var(--line);
+    margin: 4px 0;
+    white-space: pre-wrap;
+  }
+  .chart {
+    background: var(--soft);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .chart:empty { min-height: 120px; }
+  .copy-btn {
+    margin-left: 8px;
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--muted);
+    border-radius: 6px;
+    padding: 1px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    transition: color .15s, border-color .15s;
+  }
+  .copy-btn:hover { color: var(--accent); border-color: var(--accent); }
+  .trace { font-variant-numeric: tabular-nums; }
+  .composer { box-shadow: 0 -8px 30px -24px rgba(15, 23, 42, .5); }
+  textarea#q {
+    flex: 1;
+    resize: none;
+    max-height: 140px;
+    padding: 12px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    font: inherit;
+    line-height: 1.5;
+    background: var(--card);
+    color: var(--text);
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  textarea#q:focus { border-color: var(--accent); box-shadow: var(--ring); }
+  button.send {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 88px;
+    transition: transform .1s ease, opacity .2s;
+  }
+  button.send:active { transform: translateY(1px); }
+  .hint { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  kbd {
+    border: 1px solid var(--line);
+    border-bottom-width: 2px;
+    border-radius: 4px;
+    padding: 0 4px;
+    font-size: 10px;
+    color: var(--muted);
+    background: var(--soft);
+  }
 </style>
 </head>
 <body>
 <header>
   <div class="brand"><span class="dot"></span>红果短剧 · 数据分析工作台</div>
   <div class="nav-meta">
-    <a class="nav-link" href="/prediction">新剧预测</a>
     <a class="nav-link" href="/dashboards">主题看板</a>
+    <a class="nav-link" href="/prediction">新剧预测</a>
     <div class="meta" id="meta">连接中…</div>
   </div>
 </header>
 
 <main>
-  <div class="wrap" id="chat">
+  <div class="wrap" id="chat" aria-live="polite">
     <div class="welcome" id="welcome">
       <h1>用一句话取数，口径由语义层兜底</h1>
-      <p>32 个指标域已接入：内容、增长、变现、投放、运营。问数走指标字典，不靠模型猜 SQL。</p>
+      <p>42 个核心指标已接入，问答走指标字典，不靠模型猜 SQL；每次回答都带图表、SQL 与自检结论。</p>
+      <div class="capabilities">
+        <span class="cap">指标查询</span>
+        <span class="cap">口径问答</span>
+        <span class="cap">异常归因</span>
+        <span class="cap">趋势预测</span>
+        <span class="cap">爆款预测</span>
+        <span class="cap">自动报告</span>
+      </div>
+      <div class="examples-label">试试这些问题</div>
       <div class="examples" id="examples"></div>
     </div>
   </div>
@@ -191,10 +357,13 @@
 <div class="composer">
   <div class="inner">
     <form id="form">
-      <input type="text" id="q" autocomplete="off" maxlength="500" placeholder="问点什么，比如：最近7天各渠道的完播率">
+      <textarea id="q" rows="1" autocomplete="off" maxlength="500" placeholder="问点什么，比如：最近7天各渠道的完播率"></textarea>
       <button class="send" id="send" type="submit">提问</button>
     </form>
-    <div class="hint">数据来自本地数据湖 · 指标口径统一由语义层渲染 · 回答附 SQL 溯源与自检结论</div>
+    <div class="hint">
+      <span><kbd>Enter</kbd> 发送 · <kbd>Shift</kbd>+<kbd>Enter</kbd> 换行</span>
+      <span>数据来自本地数据湖 · 回答附 SQL 溯源与自检结论</span>
+    </div>
   </div>
 </div>
 
@@ -239,6 +408,20 @@ const input = document.getElementById('q');
 const sendBtn = document.getElementById('send');
 const welcome = document.getElementById('welcome');
 const examples = document.getElementById('examples');
+const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+function autoGrow() {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 140) + 'px';
+}
+
+input.addEventListener('input', autoGrow);
+input.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+    event.preventDefault();
+    form.requestSubmit();
+  }
+});
 
 for (const text of EXAMPLES) {
   const btn = document.createElement('button');
@@ -287,13 +470,38 @@ function addAssistant() {
   const bubble = el('div', 'bubble');
   const stages = el('div', 'stages');
   const routeLine = el('div', 'route-line');
-  const answer = el('pre', 'answer', '分析中…');
+  const answer = el('div', 'answer', '分析中…');
   const body = el('div', 'result');
   bubble.append(stages, routeLine, answer, body);
   row.appendChild(bubble);
   chat.appendChild(row);
   scrollToBottom();
   return { bubble, stages, routeLine, answer, body, marks: {} };
+}
+
+// 回答分段渲染：把【结论】【口径】等小节标题做成视觉锚点，正文保持纯文本防注入
+function renderAnswer(container, text) {
+  container.textContent = '';
+  let section = null;
+  for (const raw of String(text || '').split('\n')) {
+    const line = raw.replace(/\s+$/, '');
+    if (!line.trim()) { section = null; continue; }
+    const match = line.match(/^【([^】]+)】\s*(.*)$/);
+    if (match) {
+      const block = el('div', 'sec');
+      block.append(el('span', 'sec-label', match[1]), document.createTextNode(match[2]));
+      container.appendChild(block);
+      section = block;
+    } else if (/^\s{2,}|^-\s/.test(line)) {
+      container.appendChild(el('div', 'sec-line', line));
+      section = null;
+    } else if (section) {
+      section.appendChild(document.createTextNode(' ' + line.trim()));
+    } else {
+      section = el('div', 'sec', line);
+      container.appendChild(section);
+    }
+  }
 }
 
 function markStage(card, node) {
@@ -353,7 +561,11 @@ async function renderChart(container, data) {
   if (!spec.width) spec.width = Math.min(container.clientWidth - 8 || 720, 760);
   if (chart.chart_type === 'kpi' && !spec.height) spec.height = 110;
   try {
-    await vegaEmbed(container, spec, { actions: false, renderer: 'canvas' });
+    await vegaEmbed(container, spec, {
+      actions: false,
+      renderer: 'canvas',
+      theme: prefersDark ? 'dark' : undefined
+    });
   } catch (err) {
     container.innerHTML = '';
     renderTable(container, rows, data.columns);
@@ -366,7 +578,7 @@ async function renderFinal(card, data) {
   const confidence = typeof data.confidence === 'number' ? Math.round(data.confidence * 100) + '%' : '—';
   const metric = data.metric_name ? ` · ${data.metric_name}` : '';
   card.routeLine.textContent = `路径 ${route}${metric} · 置信度 ${confidence} · ${data.route_reason || ''}`;
-  card.answer.textContent = data.answer || '（无答案）';
+  renderAnswer(card.answer, data.answer || '（无答案）');
 
   const chartBox = el('div', 'chart');
   card.body.appendChild(chartBox);
@@ -387,6 +599,18 @@ async function renderFinal(card, data) {
   if (data.sql) {
     const details = document.createElement('details');
     const summary = el('summary', null, `SQL 溯源 · ${data.row_count || 0} 行 · SQLGuard ${(data.guard && data.guard.summary) || '已校验'}`);
+    const copy = el('button', 'copy-btn', '复制');
+    copy.type = 'button';
+    copy.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(data.sql);
+        copy.textContent = '已复制';
+        setTimeout(() => { copy.textContent = '复制'; }, 1200);
+      } catch (err) {
+        copy.textContent = '复制失败';
+      }
+    });
+    summary.appendChild(copy);
     const pre = el('pre', 'sql', data.sql);
     details.append(summary, pre);
     card.body.appendChild(details);
@@ -407,6 +631,7 @@ async function ask(question) {
   addUser(question);
   const card = addAssistant();
   sendBtn.disabled = true;
+  sendBtn.textContent = '分析中…';
   input.disabled = true;
 
   try {
@@ -455,8 +680,10 @@ async function ask(question) {
     card.answer.textContent = '请求失败：' + err.message;
   } finally {
     sendBtn.disabled = false;
+    sendBtn.textContent = '提问';
     input.disabled = false;
     input.focus();
+    autoGrow();
     scrollToBottom();
   }
 }
