@@ -19,12 +19,14 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query
-from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
 from pydantic import BaseModel
 
 from agent.graph import AnalysisAgent
 from agent.llm import LLM
 from dashboards.service import build_dashboard, list_dashboards
+from report.builder import build_report
+from report.render import render_html, render_markdown
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 # 页面是纯静态但迭代频繁：必须让浏览器每次回源校验，
@@ -159,6 +161,40 @@ def create_app(
                 )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/report")
+    def report(
+        days: int = Query(7, ge=1, le=90),
+        fmt: str = Query("html", alias="format", pattern="^(html|md|json)$"),
+    ) -> Any:
+        """一键生成运营复盘报告：html/md 直接下载，json 供二次加工。"""
+        end = date.fromisoformat(agent.today)
+        start = end - timedelta(days=days - 1)
+        try:
+            with lock:
+                payload = build_report(
+                    agent.con,
+                    agent.lake,
+                    start.isoformat(),
+                    end.isoformat(),
+                    agent.metrics,
+                )
+        except Exception as exc:  # 报告失败要说明原因，不能 500 白屏
+            raise HTTPException(status_code=500, detail=f"{type(exc).__name__}: {exc}") from exc
+
+        if fmt == "json":
+            return payload
+        content = render_html(payload) if fmt == "html" else render_markdown(payload)
+        return Response(
+            content=content,
+            media_type="text/html; charset=utf-8"
+            if fmt == "html"
+            else "text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="hongguo-report-{end.isoformat()}-{days}d.{fmt}"',
+                "Cache-Control": "no-store",
+            },
+        )
 
     @app.post("/api/ask")
     async def ask(payload: AskRequest) -> StreamingResponse:

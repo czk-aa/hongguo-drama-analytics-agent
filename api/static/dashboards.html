@@ -87,6 +87,16 @@
     font-size: 13px;
   }
   #refresh:hover { border-color: var(--accent); color: var(--accent); }
+  .export-btn {
+    border: 1px solid var(--line);
+    background: #fff;
+    color: var(--text);
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    text-decoration: none;
+  }
+  .export-btn:hover { border-color: var(--accent); color: var(--accent); }
   main { padding: 22px 24px 60px; max-width: 1280px; margin: 0 auto; position: relative; }
   .dash-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
   .dash-head h1 { margin: 0; font-size: 20px; }
@@ -263,6 +273,7 @@
       <option value="30">最近 30 天</option>
     </select>
     <button id="refresh" type="button">刷新</button>
+    <a id="export" class="export-btn" href="/api/report?days=7&format=html" download>导出报告</a>
   </div>
 </div>
 
@@ -578,6 +589,7 @@ function renderPrediction(data) {
 
 async function loadDashboard() {
   loadingEl.classList.add('on');
+  document.getElementById('export').href = `/api/report?days=${state.days}&format=html`;
   try {
     const resp = await fetch(`/api/dashboard/${state.key}?days=${state.days}`);
     if (!resp.ok) {
