@@ -32,6 +32,7 @@ class AgentState(TypedDict, total=False):
     row_count: int
     attempts: int
     per_day_mean: bool
+    prediction: dict[str, Any]
     guard: dict[str, Any]
 
     # 输出

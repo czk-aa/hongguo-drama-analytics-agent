@@ -99,6 +99,10 @@ def test_metric_matching_prefers_longest_term() -> None:
         ("为什么最近7天付费率下降了", "unsupported"),
         ("统计每个题材的剧集数量", "nl2sql"),
         ("明天天气怎么样", "unsupported"),
+        ("最近哪部新剧最可能爆", "predict"),
+        ("哪些新剧有爆款潜力", "predict"),
+        ("预测一下这几部剧会不会爆", "predict"),
+        ("最近7天的爆款率是多少", "metric"),
     ],
 )
 def test_route(question: str, expected: str) -> None:

@@ -123,6 +123,43 @@ def test_nl2sql_without_llm_refuses(e2e_lake: Path) -> None:
     assert "没配置模型" in state["answer"]
 
 
+def test_predict_route_ranks_new_dramas(e2e_lake: Path) -> None:
+    """预测走模型而不是 NL2SQL：返回概率排序、概率在 [0,1]、图表为条形。"""
+    instance = AnalysisAgent(
+        lake=e2e_lake,
+        today=TODAY,
+        use_llm=False,
+        predict_feature_days=2,
+        predict_label_days=2,
+    )
+    try:
+        state = instance.ask("最近哪部新剧最可能爆")
+    finally:
+        instance.close()
+
+    assert state["route"] == "predict"
+    assert state["prediction"]["available"] is True
+    assert state["rows"] and len(state["rows"]) <= 5
+    assert all(0.0 <= row["probability"] <= 1.0 for row in state["rows"])
+    assert state["chart"]["chart_type"] in {"bar", "horizontal_bar"}
+    assert state["chart"]["valid"] is True
+    assert "爆款概率" in state["answer"] and "口径" in state["answer"]
+
+
+def test_predict_refuses_when_history_too_short(e2e_lake: Path) -> None:
+    """默认 3 天特征 + 7 天标签需要 9 天历史，7 天小型数据湖必须明确拒答。"""
+    instance = AnalysisAgent(lake=e2e_lake, today=TODAY, use_llm=False)
+    try:
+        state = instance.ask("最近哪部新剧最可能爆")
+    finally:
+        instance.close()
+
+    assert state["route"] == "predict"
+    assert state["prediction"]["available"] is False
+    assert "暂时给不出爆款预测" in state["answer"]
+    assert not state["rows"]
+
+
 def test_aggregate_sql_is_weighted_not_averaged(e2e_lake: Path) -> None:
     """比率型指标的区间值必须是 sum(分子)/sum(分母)，不能是对分组比率求平均。"""
     con = _connect(e2e_lake)

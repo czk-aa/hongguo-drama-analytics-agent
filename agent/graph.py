@@ -18,6 +18,7 @@ from agent import nl2sql, semantic
 from agent.chart import ChartPlan, build_chart, validate_spec
 from agent.critic import review
 from agent.llm import LLM, get_llm
+from agent.predict_tool import HitPredictor, PredictorNotReady
 from agent.router import route as route_question
 from agent.slots import Period, extract_slots
 from agent.sqlguard import check as guard_sql
@@ -55,6 +56,8 @@ class AnalysisAgent:
         llm: LLM | None = None,
         max_rows: int = 5000,
         use_llm: bool = True,
+        predict_feature_days: int = 3,
+        predict_label_days: int = 7,
     ) -> None:
         self.lake = Path(lake)
         self.metrics = load_metrics()
@@ -62,6 +65,9 @@ class AnalysisAgent:
         self.max_rows = max_rows
         self.today = today or latest_date(self.con)
         self.llm = llm if llm is not None else (get_llm() if use_llm else None)
+        self.predict_feature_days = predict_feature_days
+        self.predict_label_days = predict_label_days
+        self._predictor: HitPredictor | None = None
         self.graph = self._build()
 
     # ---------------- 图构建 ----------------
@@ -71,6 +77,7 @@ class AnalysisAgent:
         builder.add_node("semantic", self._node_semantic)
         builder.add_node("nl2sql", self._node_nl2sql)
         builder.add_node("rag", self._node_rag)
+        builder.add_node("predict", self._node_predict)
         builder.add_node("unsupported", self._node_unsupported)
         builder.add_node("chart", self._node_chart)
         builder.add_node("critic", self._node_critic)
@@ -84,10 +91,11 @@ class AnalysisAgent:
                 "metric": "semantic",
                 "nl2sql": "nl2sql",
                 "rag": "rag",
+                "predict": "predict",
                 "unsupported": "unsupported",
             },
         )
-        for node in ("semantic", "nl2sql", "rag", "unsupported"):
+        for node in ("semantic", "nl2sql", "rag", "predict", "unsupported"):
             builder.add_edge(node, "chart")
         builder.add_edge("chart", "critic")
         builder.add_edge("critic", "answer")
@@ -119,6 +127,8 @@ class AnalysisAgent:
                 update["errors"] = [
                     f"问题同时命中多个指标（{metric.name} / {others}），已按 {metric.name} 回答"
                 ]
+        elif decision.route == "predict":
+            update["confidence"] = 0.85
         return update
 
     def _node_semantic(self, state: AgentState) -> dict[str, Any]:
@@ -311,6 +321,75 @@ class AnalysisAgent:
         )
         return {"confidence": 0.92, "answer": text}
 
+    def _node_predict(self, state: AgentState) -> dict[str, Any]:
+        """爆款预测：训练一次模型，给区间内的新剧打分并排序。"""
+        slots = state["slots"]
+        start, end = str(slots["start"]), str(slots["end"])
+        top_n = int(slots.get("top_n") or 5)
+
+        if self._predictor is None:
+            self._predictor = HitPredictor(
+                self.lake,
+                feature_days=self.predict_feature_days,
+                label_days=self.predict_label_days,
+                con=self.con,
+            )
+        try:
+            rows, meta = self._predictor.predict(start, end, top_n=top_n)
+            summary = self._predictor.summary()
+        except PredictorNotReady as exc:
+            return {
+                "route": "predict",
+                "confidence": 0.3,
+                "rows": [],
+                "columns": [],
+                "prediction": {"available": False, "reason": str(exc)},
+                "errors": [str(exc)],
+                "answer": (
+                    f"暂时给不出爆款预测：{exc}。\n"
+                    "预测必须有可回测的样本支撑，我不会硬给一个没有依据的概率。"
+                ),
+            }
+        except Exception as exc:  # 模型/数据异常也要让用户看到原因
+            return {
+                "route": "predict",
+                "confidence": 0.2,
+                "rows": [],
+                "columns": [],
+                "prediction": {"available": False, "reason": f"{type(exc).__name__}: {exc}"},
+                "errors": [f"预测执行失败 {type(exc).__name__}: {exc}"],
+                "answer": "预测执行失败，本次不输出概率。请稍后重试或检查数据分区是否完整。",
+            }
+
+        prediction = {
+            "available": True,
+            "candidates": meta.get("candidates", 0),
+            "feature_days": self.predict_feature_days,
+            "label_days": self.predict_label_days,
+            "summary": summary,
+        }
+        if not rows:
+            return {
+                "route": "predict",
+                "confidence": 0.5,
+                "rows": [],
+                "columns": [],
+                "prediction": prediction,
+                "answer": (
+                    f"{start} ~ {end} 之间没有已完成 {self.predict_feature_days} 天观察的新剧，"
+                    "无法打分。可以把区间往前放，或等新剧积累够 3 天数据。"
+                ),
+            }
+
+        return {
+            "route": "predict",
+            "confidence": 0.9,
+            "rows": rows,
+            "columns": list(rows[0].keys()),
+            "row_count": len(rows),
+            "prediction": prediction,
+        }
+
     def _node_unsupported(self, state: AgentState) -> dict[str, Any]:
         if state.get("answer"):
             return {}
@@ -321,15 +400,29 @@ class AnalysisAgent:
         if state.get("route") in {"rag"} or not rows:
             return {"chart": {"chart_type": "none", "spec": {}, "reason": "无需图表"}}
 
-        metric = self.metrics.get(state.get("metric_id", ""))
-        columns = list(rows[0].keys()) if rows else []
-        plan = build_chart(
-            list(rows),
-            columns,
-            metric_name=metric.name if metric else "",
-            unit=metric.unit if metric else "",
-            question=state["question"],
-        )
+        if state.get("route") == "predict":
+            # 预测结果只画概率条：剧名作类别轴，概率按百分比展示
+            chart_rows = [
+                {
+                    "drama_name": row.get("drama_name") or str(row.get("drama_id")),
+                    "value": row.get("probability"),
+                }
+                for row in rows
+            ]
+            plan = build_chart(
+                chart_rows, ["drama_name", "value"], "爆款概率", "ratio", state["question"]
+            )
+        else:
+            metric = self.metrics.get(state.get("metric_id", ""))
+            columns = list(rows[0].keys()) if rows else []
+            plan = build_chart(
+                list(rows),
+                columns,
+                metric_name=metric.name if metric else "",
+                unit=metric.unit if metric else "",
+                question=state["question"],
+            )
+
         problems = validate_spec(plan)
         if problems:
             plan = ChartPlan("table", {}, "spec 校验失败，降级为表格：" + "；".join(problems))
@@ -355,8 +448,11 @@ class AnalysisAgent:
         return {"critic": report.to_dict()}
 
     def _node_answer(self, state: AgentState) -> dict[str, Any]:
-        if state.get("answer") and state.get("route") in {"rag", "unsupported"}:
+        if state.get("answer") and state.get("route") in {"rag", "unsupported", "predict"}:
             return {"answer": state["answer"]}
+
+        if state.get("route") == "predict":
+            return {"answer": self._compose_prediction(state)}
 
         metric = self.metrics.get(state.get("metric_id", ""))
         if metric is None:
@@ -365,6 +461,60 @@ class AnalysisAgent:
         return {"answer": self._compose_metric(state, metric)}
 
     # ---------------- 答案拼装 ----------------
+    def _compose_prediction(self, state: AgentState) -> str:
+        rows = list(state.get("rows") or [])
+        pred = state.get("prediction") or {}
+        summary = pred.get("summary") or {}
+        slots = state.get("slots") or {}
+
+        lines = [
+            f"【结论】{slots.get('start')} ~ {slots.get('end')} 上线且已完成 "
+            f"{pred.get('feature_days', self.predict_feature_days)} 天观察的新剧中，"
+            "最可能成为爆款的是："
+        ]
+        for idx, row in enumerate(rows, 1):
+            prob = float(row.get("probability") or 0.0)
+            lines.append(
+                f"  {idx}. {row.get('drama_name')}（{row.get('genre')}，上线 {row.get('first_dt')}）"
+                f" 爆款概率 {prob:.1%}"
+            )
+        lines.append(
+            f"【候选】区间内共 {pred.get('candidates', 0)} 部新剧可打分，按概率排序取前 {len(rows)} 部"
+        )
+
+        auc, ap = summary.get("auc"), summary.get("ap")
+        precision, baseline = summary.get("precision_at_k"), summary.get("baseline_precision")
+        if auc is not None and precision is not None and baseline is not None:
+            lines.append(
+                f"【模型】随机森林二分类：5 折 AUC {auc:.4f}、AP {ap:.4f}、"
+                f"Top10% 命中率 {precision:.1%}（规则基线 {baseline:.1%}）"
+            )
+
+        cold = summary.get("cold_start") or {}
+        if cold.get("available"):
+            lines.append(
+                f"【冷启动】存量剧训练、新上线剧测试：AUC {cold.get('auc', 0):.4f}、"
+                f"命中率 {cold.get('precision_at_k', 0):.1%}"
+                f"（测试 {cold.get('test_rows')} 部，样本小仅参考）"
+            )
+        elif cold.get("reason"):
+            lines.append(f"【冷启动】不可用 —— {cold.get('reason')}")
+
+        threshold = summary.get("threshold")
+        if threshold is not None:
+            lines.append(
+                f"【口径】爆款定义为{summary.get('label_window', '后 7 天')}累计播放进入全站 Top10%"
+                f"（播放量阈值 {threshold:,.0f}）；特征只用{summary.get('feature_window', '前 3 天')}数据，"
+                "不含未来信息"
+            )
+        if summary.get("caveat"):
+            lines.append(f"【提示】{summary['caveat']}")
+        lines.append(
+            f"【自检】训练样本 {summary.get('train_rows')} 部 / 正样本 "
+            f"{summary.get('train_positives')} 个；预测是排序参考，不等于因果结论"
+        )
+        return "\n".join(lines)
+
     def _compose_metric(self, state: AgentState, metric: Metric) -> str:
         slots = state.get("slots") or {}
         rows = list(state.get("rows") or [])

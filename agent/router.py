@@ -1,14 +1,13 @@
 """意图路由 + 指标召回。
 
-路由只有 4 个出口，刻意不做成"让 LLM 自由决定"：
+路由只有 5 个出口，刻意不做成"让 LLM 自由决定"：
     metric       指标查询 —— 首跳强制走语义层，LLM 只填参数不写 SQL
     nl2sql       临时取数 —— 字典覆盖不到的明细/自定义组合，才允许生成 SQL
     rag          口径问答 —— 问"怎么算/什么意思"，答案来自指标字典而非模型记忆
+    predict      爆款预测 —— 走已训练的模型给新剧打分，不经过 LLM 生成 SQL
     unsupported  能力未上线或问题无法识别 —— 明确拒答，绝不编数
 
-优先级：口径问答 > 异常归因 > 预测 > 指标查询 > 临时取数 > 拒答。
-口径问答排最前，是因为"完播率的统计口径是什么"同时命中指标名，但用户要的是
-定义而不是数值，若走取数就答非所问。
+优先级：口径问答 > 异常归因 > 爆款预测 > 指标预测（未上线）> 指标查询 > 临时取数 > 拒答。
 """
 
 from __future__ import annotations
@@ -18,13 +17,19 @@ from dataclasses import dataclass, field
 
 from semantic.renderer import Metric
 
-ROUTES = ("metric", "nl2sql", "rag", "unsupported")
+ROUTES = ("metric", "nl2sql", "rag", "predict", "unsupported")
 
 _KNOWLEDGE_RE = re.compile(
     r"口径|定义|怎么算|如何计算|怎么统计|什么意思|含义|公式|计算方式|统计规则|怎么定义"
 )
 _ANOMALY_RE = re.compile(r"为什么|为何|原因|异常|波动|下跌|下降|掉了|暴涨|暴跌|归因|排查")
 _FORECAST_RE = re.compile(r"预测|预计|未来|明天|下周|下个月|走势预判|会涨|会跌|趋势会|预估")
+# 爆款预测：必须出现"判断哪部剧会爆"的意图，避免把"爆款率是多少"这类指标查询抢走
+_HIT_PREDICT_RE = re.compile(
+    r"(?:哪部|哪些|新剧|新上线|这批|最近上线).{0,12}?(?:会爆|最可能爆|能不能爆|爆款潜力|爆发潜力)"
+    r"|(?:预测|预估|判断|看看|帮我挑).{0,12}?(?:爆款|爆剧|会爆|能不能爆)"
+    r"|(?:爆款|爆剧).{0,6}?(?:预测|潜力)"
+)
 _NL2SQL_RE = re.compile(
     r"找出|列出|查询|查一下|哪些|排名|排行|明细|原始数据|导出|分布|统计每个|各自|明细表"
 )
@@ -86,6 +91,13 @@ def route(question: str, metrics: dict[str, Metric]) -> RouteDecision:
         return RouteDecision(
             "unsupported",
             "异常归因能力规划在 M4，当前明确拒答而不是硬给结论",
+            tuple(hits),
+        )
+
+    if _HIT_PREDICT_RE.search(q) and "爆款率" not in q:
+        return RouteDecision(
+            "predict",
+            "爆款预测：用上线前几天的表现给新剧打分，走已训练模型而不是 NL2SQL",
             tuple(hits),
         )
 

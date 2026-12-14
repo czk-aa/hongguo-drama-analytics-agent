@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 import pandas as pd
 
@@ -83,8 +84,7 @@ agg AS (
                                                                             AS f_binge_rate,
         count(DISTINCT channel_id) FILTER (WHERE play_cnt > 0 AND day_n BETWEEN 0 AND {fd_last})
                                                                             AS f_channel_cnt,
-        sum(play_cnt) FILTER (WHERE day_n BETWEEN {label_from} AND {label_to})
-                                                                            AS label_play
+        {label_expr}
     FROM base
     GROUP BY 1, 2
 )
@@ -144,47 +144,118 @@ def assign_label(df: pd.DataFrame, top_ratio: float = 0.1) -> pd.DataFrame:
     return out
 
 
+def _run_sql(lake: str | Path, sql: str, con: Any | None = None) -> tuple[pd.DataFrame, str]:
+    """执行特征 SQL。传入已有连接就复用（Agent 里避免重复注册视图）。"""
+    own = con is None
+    connection = con or _connect(Path(lake))
+    try:
+        end = _latest_date(connection)
+        return connection.execute(sql).df(), end
+    finally:
+        if own:
+            connection.close()
+
+
+def _add_genre_dummies(df: pd.DataFrame) -> pd.DataFrame:
+    df = df.copy()
+    df["genre"] = df["genre"].fillna("未知")
+    return pd.concat(
+        [df, pd.get_dummies(df["genre"], prefix="genre", drop_first=True).astype(int)], axis=1
+    )
+
+
+def _label_expression(feature_days: int, label_days: int) -> str:
+    return (
+        f"sum(play_cnt) FILTER (WHERE day_n BETWEEN {feature_days} AND "
+        f"{feature_days + label_days - 1}) AS label_play"
+    )
+
+
 def build_dataset(
     lake: str | Path,
     feature_days: int = 3,
     label_days: int = 7,
     top_ratio: float = 0.1,
     end_date: str | None = None,
+    con: Any | None = None,
 ) -> pd.DataFrame:
     if feature_days < 2 or label_days < 1:
         raise ValueError("feature_days 至少 2 天，label_days 至少 1 天")
-    needed_days = feature_days + label_days - 1
-    con = _connect(Path(lake))
-    try:
-        end = end_date or _latest_date(con)
-        sql = SQL_TEMPLATE.format(
-            fd_last=feature_days - 1,
-            label_from=feature_days,
-            label_to=feature_days + label_days - 1,
-            needed_days=needed_days,
-            end_date=end,
-        )
-        df = con.execute(sql).df()
-    finally:
-        con.close()
+    sql = SQL_TEMPLATE.format(
+        fd_last=feature_days - 1,
+        label_expr=_label_expression(feature_days, label_days),
+        needed_days=feature_days + label_days - 1,
+        end_date="{end_date}",
+    )
+    if end_date:
+        sql = sql.replace("{end_date}", end_date)
+    else:
+        # 先拿截止日再渲染：占位符保留到执行前，避免二次格式化误伤 SQL
+        own = con is None
+        connection = con or _connect(Path(lake))
+        try:
+            end_date = _latest_date(connection)
+        finally:
+            if own:
+                connection.close()
+        sql = sql.replace("{end_date}", end_date)
 
+    df, end = _run_sql(lake, sql, con=con)
     if df.empty:
         raise RuntimeError("没有满足观察窗口的剧集，请缩短 feature_days/label_days")
 
-    df = attach_features(df)
-    df["genre"] = df["genre"].fillna("未知")
-    df = pd.concat(
-        [df, pd.get_dummies(df["genre"], prefix="genre", drop_first=True).astype(int)], axis=1
-    )
+    df = _add_genre_dummies(attach_features(df))
     df = assign_label(df, top_ratio=top_ratio)
     df.attrs.update(
         {
-            "end_date": end,
+            "end_date": end_date or end,
             "feature_days": feature_days,
             "label_days": label_days,
-            "needed_days": needed_days,
+            "needed_days": feature_days + label_days - 1,
             "top_ratio": top_ratio,
             "threshold": df.attrs.get("threshold"),
+        }
+    )
+    return df
+
+
+def build_inference_set(
+    lake: str | Path,
+    feature_days: int = 3,
+    end_date: str | None = None,
+    con: Any | None = None,
+) -> pd.DataFrame:
+    """推理集：只要特征窗口，不需要标签窗口——刚上线 3 天的剧也能打分。"""
+    if feature_days < 2:
+        raise ValueError("feature_days 至少 2 天")
+    sql = SQL_TEMPLATE.format(
+        fd_last=feature_days - 1,
+        label_expr="CAST(NULL AS BIGINT) AS label_play",
+        needed_days=feature_days - 1,
+        end_date="{end_date}",
+    )
+    if end_date:
+        sql = sql.replace("{end_date}", end_date)
+    else:
+        own = con is None
+        connection = con or _connect(Path(lake))
+        try:
+            end_date = _latest_date(connection)
+        finally:
+            if own:
+                connection.close()
+        sql = sql.replace("{end_date}", end_date)
+
+    df, end = _run_sql(lake, sql, con=con)
+    if df.empty:
+        return df
+
+    df = _add_genre_dummies(attach_features(df))
+    df.attrs.update(
+        {
+            "end_date": end_date or end,
+            "feature_days": feature_days,
+            "inference": True,
         }
     )
     return df

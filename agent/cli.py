@@ -33,6 +33,7 @@ JSON_KEYS = (
     "critic",
     "errors",
     "slots",
+    "prediction",
 )
 
 
