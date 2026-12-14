@@ -19,7 +19,7 @@ data/
 output/
 logs/
 artifacts/
-reports/
+/reports/
 ingest/templates/
 *.log
 spark-warehouse/

@@ -86,6 +86,7 @@ def evaluate_metric(
     seed: int = 42,
     drop: float = DROP_PCT,
     spike: float = SPIKE_PCT,
+    mad_k: float = 3.5,
 ) -> MetricEval:
     result = MetricEval(metric_id=metric.metric_id, days=len(points))
     needed = MIN_HISTORY + INJECTIONS_PER_ROUND * MIN_GAP
@@ -93,7 +94,7 @@ def evaluate_metric(
         result.skipped = f"序列仅 {len(points)} 天，注入至少需要 {needed} 天"
         return result
 
-    clean = detect_series(metric, points)
+    clean = detect_series(metric, points, mad_k=mad_k)
     result.clean = sorted({anomaly.dt for anomaly in clean})
     blocked: set[str] = set()
     for dt in result.clean:
@@ -117,7 +118,7 @@ def evaluate_metric(
         ]
         injected = _inject(points, positions, factors)
         by_day: dict[str, list[Anomaly]] = {}
-        for anomaly in detect_series(metric, injected):
+        for anomaly in detect_series(metric, injected, mad_k=mad_k):
             by_day.setdefault(anomaly.dt, []).append(anomaly)
         # 注入次日会因"回弹/回落"被动触发，属于注入副作用，单独计数不算误报
         echo_days = {_shift(injected[index].dt, 1) for index in positions}
@@ -228,6 +229,7 @@ def run(
     rounds: int = 5,
     seed: int = 42,
     metric_ids: list[str] | None = None,
+    mad_k: float = 3.5,
 ) -> tuple[list[MetricEval], dict[str, Any]]:
     metrics = load_metrics()
     ids = metric_ids or list(DEFAULT_METRICS)
@@ -245,6 +247,7 @@ def run(
                 load_series(con, metrics[metric_id], start, end, days),
                 rounds=rounds,
                 seed=seed,
+                mad_k=mad_k,
             )
             for metric_id in ids
         ]
@@ -260,11 +263,14 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--rounds", type=int, default=5)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--metric", action="append", default=None, help="可多次指定，默认核心 6 个")
+    parser.add_argument("--mad-k", type=float, default=3.5, help="统计层 MAD 倍数，仅做消融时调大")
     parser.add_argument("--json", action="store_true", dest="as_json")
     parser.add_argument("--out", default=None, help="把完整报告写入 JSON 文件")
     args = parser.parse_args(argv)
 
-    results, summary = run(args.lake, args.days, args.rounds, args.seed, args.metric)
+    results, summary = run(
+        args.lake, args.days, args.rounds, args.seed, args.metric, mad_k=args.mad_k
+    )
     if args.out:
         Path(args.out).parent.mkdir(parents=True, exist_ok=True)
         Path(args.out).write_text(
