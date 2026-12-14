@@ -13,7 +13,7 @@ import pandas as pd
 from sklearn.calibration import CalibratedClassifierCV
 
 from predict.dataset import build_dataset, build_inference_set, feature_columns
-from predict.model import make_model, train_report
+from predict.model import cold_start_holdout, cross_validate, make_model, rule_baseline
 
 
 class PredictorNotReady(RuntimeError):
@@ -36,7 +36,10 @@ class HitPredictor:
         self.con = con
         self._model: Any = None
         self._columns: list[str] = []
-        self._report: dict[str, Any] = {}
+        self._summary: dict[str, Any] | None = None
+        self._train_df: pd.DataFrame | None = None
+        self._train_rows = 0
+        self._train_positives = 0
         self._inference: pd.DataFrame | None = None
         self._inference_end: str | None = None
 
@@ -67,9 +70,9 @@ class HitPredictor:
         calibrated = CalibratedClassifierCV(make_model(), method="sigmoid", cv=3)
         calibrated.fit(df[self._columns], df["label"])
         self._model = calibrated
-        self._report = train_report(df)
-        self._report["train_rows"] = rows
-        self._report["train_positives"] = positives
+        self._train_df = df
+        self._train_rows = rows
+        self._train_positives = positives
 
     def _load_inference(self, end: str) -> pd.DataFrame:
         if self._inference is None or self._inference_end != end:
@@ -80,7 +83,7 @@ class HitPredictor:
         return self._inference
 
     def predict(
-        self, start: str, end: str, top_n: int = 5
+        self, start: str, end: str, top_n: int | None = 5
     ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         self._ensure()
         inference = self._load_inference(end)
@@ -96,7 +99,9 @@ class HitPredictor:
 
         X = pool.reindex(columns=self._columns, fill_value=0)
         pool["probability"] = self._model.predict_proba(X)[:, 1]
-        ranked = pool.sort_values("probability", ascending=False).head(top_n)
+        ranked = pool.sort_values("probability", ascending=False)
+        if top_n is not None:
+            ranked = ranked.head(top_n)
 
         rows = [
             {
@@ -110,22 +115,36 @@ class HitPredictor:
         ]
         return rows, {"candidates": len(pool), "feature_days": self.feature_days}
 
-    def summary(self) -> dict[str, Any]:
-        """给答案拼装用的模型摘要：指标、基线、冷启动、阈值、口径说明。"""
+    def training_frame(self) -> pd.DataFrame:
+        """训练集（含 label 与 label_play），看板用它给候选剧标注实际结果。"""
         self._ensure()
-        report = self._report
-        task = report.get("task", {})
-        cv = report.get("cv", {})
-        return {
+        return self._train_df
+
+    def summary(self) -> dict[str, Any]:
+        """给答案/看板拼装用的模型摘要。
+
+        只算交叉验证 + 冷启动 + 规则基线（约 6 次拟合），不跑完整消融——
+        看板首次加载要快，完整评测报告由 predict CLI 离线出。
+        """
+        self._ensure()
+        if self._summary is not None:
+            return self._summary
+        df = self._train_df
+        cv = cross_validate(df, n_splits=5)
+        self._summary = {
             "auc": cv.get("auc"),
             "ap": cv.get("ap"),
             "precision_at_k": cv.get("precision_at_k"),
-            "baseline_precision": report.get("baseline", {}).get("precision_at_k"),
-            "cold_start": report.get("cold_start", {}),
-            "label_window": task.get("label_window"),
-            "feature_window": task.get("feature_window"),
-            "threshold": task.get("label_threshold"),
-            "train_rows": report.get("train_rows"),
-            "train_positives": report.get("train_positives"),
-            "caveat": report.get("caveat"),
+            "baseline_precision": rule_baseline(df).get("precision_at_k"),
+            "cold_start": cold_start_holdout(df),
+            "label_window": f"第 {self.feature_days + 1} ~ {self.feature_days + self.label_days} 天",
+            "feature_window": f"第 1 ~ {self.feature_days} 天",
+            "threshold": df.attrs.get("threshold"),
+            "train_rows": self._train_rows,
+            "train_positives": self._train_positives,
+            "caveat": (
+                "仿真数据中剧集热度由固定质量因子驱动，前 3 天与后续强相关，因此指标偏高；"
+                "换线上数据需按同一流程重估"
+            ),
         }
+        return self._summary

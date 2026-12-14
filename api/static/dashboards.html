@@ -130,6 +130,20 @@
   }
   .kpi .sql-btn:hover { color: var(--accent); }
   .section-title { font-size: 14px; font-weight: 600; margin: 22px 0 12px; color: var(--text); }
+  .model-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+  .model-chip {
+    font-size: 11px;
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 2px 10px;
+    background: #fafbfc;
+  }
+  .verified { color: var(--muted); font-size: 12px; margin: 4px 0 12px; line-height: 1.6; }
+  table.data td.prob { font-weight: 600; color: var(--accent); }
+  .tag-ok { color: var(--ok); background: #eafaf3; }
+  .tag-bad { color: var(--muted); background: #f2f3f5; }
+  .tag-pending { color: #d97706; background: #fff7e8; }
   .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 14px; }
   .card {
     background: var(--card);
@@ -233,10 +247,12 @@
     <span class="range-info" id="range-info"></span>
   </div>
   <section class="kpis" id="kpis"></section>
-  <div class="section-title">趋势</div>
+  <div class="section-title" id="trendTitle">趋势</div>
   <section class="charts" id="trends"></section>
-  <div class="section-title">拆解</div>
+  <div class="section-title" id="tableTitle">拆解</div>
   <section id="tables"></section>
+  <div class="section-title" id="predictTitle">预测</div>
+  <section id="predictions"></section>
   <div class="loading" id="loading">加载中…</div>
 </main>
 
@@ -409,6 +425,86 @@ function renderTables(data) {
   }
 }
 
+function renderPrediction(data) {
+  const box = document.getElementById('predictions');
+  const titleEl = document.getElementById('predictTitle');
+  box.innerHTML = '';
+  const pred = data.prediction;
+  if (!pred) {
+    titleEl.style.display = 'none';
+    box.style.display = 'none';
+    return;
+  }
+  titleEl.style.display = '';
+  box.style.display = '';
+
+  const card = el('div', 'card');
+  const head = el('div', 'card-head');
+  head.append(el('h3', null, pred.title || '新剧预测榜'));
+  if (pred.available) {
+    head.appendChild(el('span', 'metric', `候选 ${pred.candidates} 部`));
+  }
+  card.appendChild(head);
+
+  if (!pred.available) {
+    card.appendChild(el('div', 'foot', `暂不可用：${pred.reason || '训练样本不足'}`));
+    box.appendChild(card);
+    return;
+  }
+
+  const model = pred.model || {};
+  const chips = el('div', 'model-chips');
+  const chip = (text) => chips.appendChild(el('span', 'model-chip', text));
+  if (model.auc != null) chip(`5 折 AUC ${Number(model.auc).toFixed(4)}`);
+  if (model.ap != null) chip(`AP ${Number(model.ap).toFixed(4)}`);
+  if (model.precision_at_k != null) chip(`Top10% 命中率 ${(model.precision_at_k * 100).toFixed(1)}%`);
+  if (model.baseline_precision != null) chip(`规则基线 ${(model.baseline_precision * 100).toFixed(1)}%`);
+  if (model.threshold != null) chip(`爆款阈值 ${Math.round(model.threshold).toLocaleString('zh-CN')} 次播放`);
+  if (model.train_rows != null) chip(`训练 ${model.train_rows} 部 / 正样本 ${model.train_positives}`);
+  card.appendChild(chips);
+
+  const verified = pred.verified || {};
+  if (verified.n) {
+    card.appendChild(el('div', 'verified',
+      `已验证 ${verified.n} 部：预测 Top${verified.top_k} 命中 ${verified.hits} 部` +
+      `（${(verified.precision * 100).toFixed(1)}%），全量爆款率 ${(verified.base_rate * 100).toFixed(1)}%。` +
+      `${verified.note || ''}`
+    ));
+  } else {
+    card.appendChild(el('div', 'verified', '候选剧集都还没走完标签窗口，预测结果待验证。'));
+  }
+
+  const tableEl = document.createElement('table');
+  tableEl.className = 'data';
+  const thead = document.createElement('thead');
+  const tr = document.createElement('tr');
+  for (const label of ['剧集', '题材', '上线日', '预测概率', '实际结果', '标签期播放']) {
+    tr.appendChild(el('th', null, label));
+  }
+  thead.appendChild(tr);
+  const tbody = document.createElement('tbody');
+  for (const row of pred.rows || []) {
+    const trb = document.createElement('tr');
+    trb.appendChild(el('td', null, String(row.drama_name ?? row.drama_id)));
+    trb.appendChild(el('td', null, String(row.genre ?? '—')));
+    trb.appendChild(el('td', null, String(row.first_dt ?? '—')));
+    trb.appendChild(el('td', 'prob', row.probability_display || fmt(row.probability, 'ratio')));
+    const tag = el('span', 'tag');
+    tag.className = 'tag ' + (row.actual_known ? (row.actual_hit ? 'tag-ok' : 'tag-bad') : 'tag-pending');
+    tag.textContent = row.actual_display || '待验证';
+    const td = el('td');
+    td.appendChild(tag);
+    trb.appendChild(td);
+    trb.appendChild(el('td', null, row.actual_known ? fmt(row.actual_play, 'cnt') : '—'));
+    tbody.appendChild(trb);
+  }
+  tableEl.append(thead, tbody);
+  card.appendChild(tableEl);
+
+  if (model.caveat) card.appendChild(el('div', 'foot', model.caveat));
+  box.appendChild(card);
+}
+
 async function loadDashboard() {
   loadingEl.classList.add('on');
   try {
@@ -422,15 +518,20 @@ async function loadDashboard() {
     document.getElementById('title').textContent = data.title;
     document.getElementById('subtitle').textContent = data.subtitle || '';
     document.getElementById('range-info').textContent = `${data.start} ~ ${data.end}（${data.days} 天）`;
+    document.getElementById('trendTitle').style.display = (data.trends || []).length ? '' : 'none';
+    document.getElementById('tableTitle').style.display = (data.tables || []).length ? '' : 'none';
     renderKpis(data);
     await renderTrends(data);
     renderTables(data);
+    renderPrediction(data);
   } catch (err) {
     document.getElementById('title').textContent = '加载失败';
     document.getElementById('subtitle').textContent = err.message;
     kpisEl.innerHTML = '';
     trendsEl.innerHTML = '';
     tablesEl.innerHTML = '';
+    document.getElementById('predictions').innerHTML = '';
+    document.getElementById('predictTitle').style.display = 'none';
     tablesEl.appendChild(el('div', 'error', '看板加载失败：' + err.message));
   } finally {
     loadingEl.classList.remove('on');

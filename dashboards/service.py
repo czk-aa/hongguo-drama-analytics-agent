@@ -8,12 +8,14 @@
 from __future__ import annotations
 
 from datetime import date
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 import yaml
 
 from agent.chart import ChartPlan, build_chart, validate_spec
+from agent.predict_tool import HitPredictor, PredictorNotReady
 from agent.semantic import build_aggregate_sql, execute
 from semantic.format import DIM_LABELS, fmt_value
 from semantic.renderer import Metric
@@ -196,6 +198,93 @@ def _table(
     }
 
 
+@lru_cache(maxsize=8)
+def _predictor(lake: str, feature_days: int, label_days: int, top_ratio: float) -> HitPredictor:
+    """看板进程内复用同一个预测器：训练一次，切标签页不重复训练。"""
+    return HitPredictor(lake, feature_days=feature_days, label_days=label_days, top_ratio=top_ratio)
+
+
+def _prediction_block(
+    lake: str | Path,
+    spec: dict[str, Any],
+    start: str,
+    end: str,
+    top_n_default: int = 10,
+) -> dict[str, Any]:
+    """新剧预测榜：预测概率 + 已过标签窗口剧集的实际结果对照。"""
+    title = spec.get("title", "新剧预测榜")
+    feature_days = int(spec.get("feature_days", 3))
+    label_days = int(spec.get("label_days", 7))
+    top_ratio = float(spec.get("top_ratio", 0.1))
+    top_n = int(spec.get("top_n", top_n_default))
+
+    predictor = _predictor(str(Path(lake).resolve()), feature_days, label_days, top_ratio)
+    try:
+        candidates, meta = predictor.predict(start, end, top_n=None)
+        summary = predictor.summary()
+        training = predictor.training_frame()
+    except PredictorNotReady as exc:
+        return {"available": False, "title": title, "reason": str(exc)}
+    except Exception as exc:  # 预测失败不能让整个看板 500
+        return {"available": False, "title": title, "reason": f"{type(exc).__name__}: {exc}"}
+
+    known = {
+        int(row.drama_id): {"label_play": float(row.label_play), "label": int(row.label)}
+        for row in training.itertuples()
+        if getattr(row, "label_play", None) is not None
+    }
+    for row in candidates:
+        info = known.get(row["drama_id"])
+        row["actual_known"] = info is not None
+        row["actual_hit"] = bool(info["label"]) if info else None
+        row["actual_play"] = float(info["label_play"]) if info else None
+
+    verified = sorted(
+        (row for row in candidates if row["actual_known"]), key=lambda r: -r["probability"]
+    )
+    top_k = max(1, round(len(verified) * top_ratio)) if verified else 0
+    hits = sum(1 for row in verified[:top_k] if row["actual_hit"])
+    base_rate = (
+        sum(1 for row in verified if row["actual_hit"]) / len(verified) if verified else None
+    )
+
+    rows = candidates[:top_n]
+    for row in rows:
+        row["probability_display"] = fmt_value(row["probability"], "ratio")
+        if row["actual_known"]:
+            row["actual_display"] = "爆款" if row["actual_hit"] else "未爆"
+        else:
+            row["actual_display"] = "待验证"
+
+    return {
+        "available": True,
+        "title": title,
+        "candidates": meta.get("candidates", 0),
+        "rows": rows,
+        "verified": {
+            "n": len(verified),
+            "top_k": top_k,
+            "hits": hits,
+            "precision": hits / top_k if top_k else None,
+            "base_rate": base_rate,
+            "note": "只统计已有完整标签窗口的剧；待验证样本不计入",
+        },
+        "model": {
+            "auc": summary.get("auc"),
+            "ap": summary.get("ap"),
+            "precision_at_k": summary.get("precision_at_k"),
+            "baseline_precision": summary.get("baseline_precision"),
+            "threshold": summary.get("threshold"),
+            "feature_window": summary.get("feature_window"),
+            "label_window": summary.get("label_window"),
+            "train_rows": summary.get("train_rows"),
+            "train_positives": summary.get("train_positives"),
+            "cold_start": summary.get("cold_start"),
+            "caveat": summary.get("caveat"),
+        },
+    }
+
+
 def build_dashboard(
     key: str,
     start: str,
@@ -203,6 +292,7 @@ def build_dashboard(
     con: Any,
     metrics: dict[str, Metric],
     config: list[dict[str, Any]] | None = None,
+    lake: str | Path | None = None,
 ) -> dict[str, Any]:
     dashboards = config or load_config()
     spec = next((d for d in dashboards if d["key"] == key), None)
@@ -210,6 +300,10 @@ def build_dashboard(
         raise KeyError(f"未知看板：{key}")
 
     days = (date.fromisoformat(end) - date.fromisoformat(start)).days + 1
+    prediction = None
+    if lake is not None and spec.get("prediction"):
+        prediction = _prediction_block(lake, spec["prediction"], start, end)
+
     return {
         "key": key,
         "title": spec["title"],
@@ -226,4 +320,5 @@ def build_dashboard(
             for item in spec.get("trends", [])
         ],
         "tables": [_table(con, metrics, item, start, end, days) for item in spec.get("tables", [])],
+        "prediction": prediction,
     }

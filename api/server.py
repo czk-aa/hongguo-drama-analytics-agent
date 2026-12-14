@@ -136,7 +136,12 @@ def create_app(
         try:
             with lock:
                 return build_dashboard(
-                    key, start.isoformat(), end.isoformat(), agent.con, agent.metrics
+                    key,
+                    start.isoformat(),
+                    end.isoformat(),
+                    agent.con,
+                    agent.metrics,
+                    lake=agent.lake,
                 )
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc

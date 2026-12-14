@@ -94,3 +94,17 @@ dashboards:
         dim: channel_id
         metrics: [ads_spend, ads_roi, ads_cac]
         limit: 8
+
+  # 预测类看板没有指标 KPI/趋势，只有一个预测榜 + 模型自检
+  - key: prediction
+    title: 新剧预测
+    subtitle: 用上线前 3 天表现预测第 4~10 天能否进入全站 Top10%
+    kpis: []
+    trends: []
+    tables: []
+    prediction:
+      title: 新剧预测榜
+      top_n: 10
+      feature_days: 3
+      label_days: 7
+      top_ratio: 0.1
