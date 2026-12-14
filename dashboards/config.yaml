@@ -1,0 +1,96 @@
+# 主题看板配置（5 个）
+#
+# 约定
+#   1) 看板只引用指标字典里的 metric_id，不写 SQL —— 取数统一走 agent.semantic 重聚合
+#   2) mode 决定区间值口径：
+#        latest    最新一天的值（存量类，如 DAU）
+#        total     区间合计（可加度量）
+#        avg_daily 区间日均（去重类 cnt 跨期不可加，服务层会自动把 total 纠正为日均）
+#        weighted  区间口径（比率型永远走分母加权，写了别的也会被纠正）
+#   3) 表格按 dim 合并多个指标，排序取第一个指标降序，limit 控制行数
+
+dashboards:
+  - key: overview
+    title: 大盘
+    subtitle: 全站规模、拉新与收入健康度
+    kpis:
+      - {metric: growth_dau, mode: latest}
+      - {metric: growth_new_user_cnt, mode: total}
+      - {metric: mon_revenue, mode: total}
+      - {metric: mon_pay_rate, mode: weighted}
+    trends:
+      - {metric: growth_dau, title: 日活趋势}
+      - {metric: mon_revenue, title: 日收入趋势}
+    tables:
+      - title: 渠道表现（按日活排序）
+        dim: channel_id
+        metrics: [growth_dau, growth_new_user_cnt, mon_revenue]
+        limit: 8
+
+  - key: content
+    title: 内容
+    subtitle: 播放规模、完播与追剧深度
+    kpis:
+      - {metric: content_play_cnt, mode: total}
+      - {metric: content_finish_rate, mode: weighted}
+      - {metric: content_binge_rate, mode: weighted}
+      - {metric: content_hit_rate, mode: weighted}
+    trends:
+      - {metric: content_play_cnt, title: 日播放量}
+      - {metric: content_finish_rate, title: 完播率趋势}
+    tables:
+      - title: 剧集 Top10（按播放量）
+        dim: drama_id
+        metrics: [content_play_cnt, content_finish_rate, content_binge_rate]
+        limit: 10
+
+  - key: growth
+    title: 增长
+    subtitle: 拉新、留存与活跃度
+    kpis:
+      - {metric: growth_dau, mode: latest}
+      - {metric: growth_new_user_cnt, mode: total}
+      - {metric: growth_retention_d1, mode: weighted}
+      - {metric: growth_stickiness, mode: weighted}
+    trends:
+      - {metric: growth_new_user_cnt, title: 日新增用户}
+      - {metric: growth_dau, title: 日活趋势}
+    tables:
+      - title: 渠道拉新与留存
+        dim: channel_id
+        metrics: [growth_new_user_cnt, growth_retention_d1]
+        limit: 8
+
+  - key: monetization
+    title: 变现
+    subtitle: 收入结构、付费转化与客单
+    kpis:
+      - {metric: mon_revenue, mode: total}
+      - {metric: mon_arpu, mode: weighted}
+      - {metric: mon_arppu, mode: weighted}
+      - {metric: mon_pay_rate, mode: weighted}
+    trends:
+      - {metric: mon_revenue, title: 日收入}
+      - {metric: mon_pay_rate, title: 付费率趋势}
+    tables:
+      - title: 题材收入与付费率
+        dim: genre
+        metrics: [mon_revenue, mon_pay_rate]
+        limit: 8
+
+  - key: traffic
+    title: 投放
+    subtitle: 消耗效率与获客成本
+    kpis:
+      - {metric: ads_spend, mode: total}
+      - {metric: ads_roi, mode: weighted}
+      - {metric: ads_cac, mode: weighted}
+      - {metric: ads_ecpm, mode: weighted}
+    trends:
+      - {metric: ads_spend, title: 日投放消耗}
+      - {metric: ads_roi, title: ROI 趋势}
+    tables:
+      - title: 渠道投放效率
+        dim: channel_id
+        metrics: [ads_spend, ads_roi, ads_cac]
+        limit: 8

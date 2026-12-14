@@ -42,6 +42,16 @@
   }
   .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
   .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .nav-meta { display: flex; align-items: center; gap: 14px; }
+  .nav-link {
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 12px;
+    border: 1px solid var(--accent);
+    padding: 3px 12px;
+    border-radius: 999px;
+  }
+  .nav-link:hover { background: var(--accent-soft); }
   .meta { color: var(--muted); font-size: 12px; text-align: right; }
   main {
     flex: 1;
@@ -161,7 +171,10 @@
 <body>
 <header>
   <div class="brand"><span class="dot"></span>红果短剧 · 数据分析工作台</div>
-  <div class="meta" id="meta">连接中…</div>
+  <div class="nav-meta">
+    <a class="nav-link" href="/dashboards">主题看板</a>
+    <div class="meta" id="meta">连接中…</div>
+  </div>
 </header>
 
 <main>

@@ -14,15 +14,17 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from agent.graph import AnalysisAgent
 from agent.llm import LLM
+from dashboards.service import build_dashboard, list_dashboards
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -110,6 +112,10 @@ def create_app(
     def index() -> FileResponse:
         return FileResponse(STATIC_DIR / "index.html")
 
+    @app.get("/dashboards")
+    def dashboards_page() -> FileResponse:
+        return FileResponse(STATIC_DIR / "dashboards.html")
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         return {
@@ -118,6 +124,22 @@ def create_app(
             "llm": agent.llm is not None,
             "metric_count": len(agent.metrics),
         }
+
+    @app.get("/api/dashboards")
+    def dashboards_index() -> list[dict[str, Any]]:
+        return list_dashboards()
+
+    @app.get("/api/dashboard/{key}")
+    def dashboard(key: str, days: int = Query(7, ge=1, le=90)) -> dict[str, Any]:
+        end = date.fromisoformat(agent.today)
+        start = end - timedelta(days=days - 1)
+        try:
+            with lock:
+                return build_dashboard(
+                    key, start.isoformat(), end.isoformat(), agent.con, agent.metrics
+                )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/ask")
     async def ask(payload: AskRequest) -> StreamingResponse:

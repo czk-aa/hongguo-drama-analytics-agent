@@ -16,7 +16,15 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["agent", "api", "datagen", "transform", "semantic", "validate_metrics"]
+known-first-party = [
+    "agent",
+    "api",
+    "dashboards",
+    "datagen",
+    "transform",
+    "semantic",
+    "validate_metrics",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

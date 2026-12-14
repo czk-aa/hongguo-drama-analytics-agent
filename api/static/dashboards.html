@@ -1,0 +1,464 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>红果短剧 · 主题看板</title>
+<script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
+<script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card: #ffffff;
+    --line: #e5e6eb;
+    --text: #1f2329;
+    --muted: #86909c;
+    --accent: #d92b2b;
+    --accent-soft: #fdeaea;
+    --ok: #1d9e6f;
+    --shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 -apple-system, "Segoe UI", "Microsoft YaHei", "PingFang SC", sans-serif;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    padding: 14px 24px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 600; font-size: 15px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .nav { display: flex; align-items: center; gap: 16px; }
+  .nav a {
+    color: var(--accent);
+    text-decoration: none;
+    font-size: 13px;
+    border: 1px solid var(--accent);
+    padding: 4px 12px;
+    border-radius: 999px;
+  }
+  .nav a:hover { background: var(--accent-soft); }
+  .meta { color: var(--muted); font-size: 12px; }
+  .toolbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 14px 24px;
+    background: var(--card);
+    border-bottom: 1px solid var(--line);
+  }
+  .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .tabs button {
+    border: 1px solid var(--line);
+    background: #fafbfc;
+    border-radius: 999px;
+    padding: 6px 16px;
+    font-size: 13px;
+    cursor: pointer;
+    color: var(--text);
+  }
+  .tabs button.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .range { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }
+  select {
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 10px;
+    background: #fff;
+    font-size: 13px;
+    color: var(--text);
+  }
+  #refresh {
+    border: 1px solid var(--line);
+    background: #fff;
+    border-radius: 8px;
+    padding: 6px 14px;
+    cursor: pointer;
+    font-size: 13px;
+  }
+  #refresh:hover { border-color: var(--accent); color: var(--accent); }
+  main { padding: 22px 24px 60px; max-width: 1280px; margin: 0 auto; position: relative; }
+  .dash-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; margin-bottom: 16px; }
+  .dash-head h1 { margin: 0; font-size: 20px; }
+  .dash-head p { margin: 0; color: var(--muted); font-size: 13px; }
+  .dash-head .range-info { margin-left: auto; color: var(--muted); font-size: 12px; }
+  .kpis {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .kpi {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+    position: relative;
+  }
+  .kpi .label { color: var(--muted); font-size: 13px; display: flex; align-items: center; gap: 8px; }
+  .kpi .value { font-size: 26px; font-weight: 600; margin: 6px 0 2px; letter-spacing: .2px; }
+  .kpi .sub { color: var(--muted); font-size: 11px; }
+  .tag {
+    font-size: 11px;
+    color: var(--accent);
+    background: var(--accent-soft);
+    border-radius: 999px;
+    padding: 1px 8px;
+    white-space: nowrap;
+  }
+  .kpi .sql-btn {
+    position: absolute;
+    right: 12px;
+    top: 12px;
+    border: none;
+    background: none;
+    color: var(--muted);
+    font-size: 11px;
+    cursor: pointer;
+    text-decoration: underline;
+  }
+  .kpi .sql-btn:hover { color: var(--accent); }
+  .section-title { font-size: 14px; font-weight: 600; margin: 22px 0 12px; color: var(--text); }
+  .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 14px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 18px;
+    box-shadow: var(--shadow);
+  }
+  .card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+  .card-head h3 { margin: 0; font-size: 14px; }
+  .card-head .metric { color: var(--muted); font-size: 11px; }
+  .chart { min-height: 220px; overflow-x: auto; }
+  .card .foot { color: var(--muted); font-size: 11px; margin-top: 8px; line-height: 1.5; }
+  details { margin-top: 6px; }
+  summary { cursor: pointer; color: var(--muted); font-size: 11px; }
+  pre.sql {
+    background: #0f172a;
+    color: #d6e2f0;
+    padding: 12px 14px;
+    border-radius: 8px;
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.55;
+    margin: 8px 0 0;
+  }
+  table.data { border-collapse: collapse; width: 100%; font-size: 13px; }
+  table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data thead th { color: var(--muted); font-weight: 500; font-size: 12px; background: #fafbfc; }
+  table.data tbody tr:hover { background: #fafbfc; }
+  .th-mode { display: block; color: var(--muted); font-size: 10px; font-weight: 400; }
+  .loading {
+    position: fixed;
+    inset: 0;
+    background: rgba(245, 246, 248, .72);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    color: var(--muted);
+    font-size: 14px;
+    z-index: 30;
+  }
+  .loading.on { display: flex; }
+  .error { color: var(--accent); padding: 16px 0; }
+  .drawer {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    width: 460px;
+    max-width: 92vw;
+    background: var(--card);
+    border-left: 1px solid var(--line);
+    box-shadow: -8px 0 24px rgba(15, 23, 42, .08);
+    transform: translateX(100%);
+    transition: transform .2s ease;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .drawer-head h3 { margin: 0; font-size: 14px; }
+  .drawer-head button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; }
+  .drawer-body { padding: 16px 18px; overflow-y: auto; }
+  .drawer-body .foot { color: var(--muted); font-size: 12px; margin-top: 12px; line-height: 1.6; }
+  @media (max-width: 720px) {
+    header, .toolbar { padding: 12px 14px; }
+    main { padding: 16px 14px 50px; }
+    .charts { grid-template-columns: 1fr; }
+    .kpi .value { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dot"></span>红果短剧 · 主题看板</div>
+  <div class="nav">
+    <a href="/">对话工作台</a>
+    <span class="meta" id="meta">连接中…</span>
+  </div>
+</header>
+
+<div class="toolbar">
+  <div class="tabs" id="tabs"></div>
+  <div class="range">
+    <span>区间</span>
+    <select id="days">
+      <option value="7">最近 7 天</option>
+      <option value="14">最近 14 天</option>
+      <option value="30">最近 30 天</option>
+    </select>
+    <button id="refresh" type="button">刷新</button>
+  </div>
+</div>
+
+<main>
+  <div class="dash-head">
+    <h1 id="title">—</h1>
+    <p id="subtitle"></p>
+    <span class="range-info" id="range-info"></span>
+  </div>
+  <section class="kpis" id="kpis"></section>
+  <div class="section-title">趋势</div>
+  <section class="charts" id="trends"></section>
+  <div class="section-title">拆解</div>
+  <section id="tables"></section>
+  <div class="loading" id="loading">加载中…</div>
+</main>
+
+<aside class="drawer" id="drawer">
+  <div class="drawer-head">
+    <h3 id="drawer-title">SQL 溯源</h3>
+    <button id="drawer-close" type="button">关闭</button>
+  </div>
+  <div class="drawer-body">
+    <pre class="sql" id="drawer-sql"></pre>
+    <div class="foot" id="drawer-foot"></div>
+  </div>
+</aside>
+
+<script>
+const state = { key: 'overview', days: 7, dashboards: [] };
+
+const tabsEl = document.getElementById('tabs');
+const kpisEl = document.getElementById('kpis');
+const trendsEl = document.getElementById('trends');
+const tablesEl = document.getElementById('tables');
+const loadingEl = document.getElementById('loading');
+const drawer = document.getElementById('drawer');
+
+function el(tag, cls, text) {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function fmt(value, unit) {
+  if (value === null || value === undefined) return '—';
+  const num = Number(value);
+  if (!isFinite(num)) return String(value);
+  if (unit === 'ratio') return (num * 100).toFixed(2) + '%';
+  if (unit === 'cnt') return num.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  if (unit === 'cny') return '¥' + num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (unit === 'sec') return num.toFixed(1) + ' 秒';
+  if (unit === 'times') return num.toFixed(2) + ' 次';
+  if (unit === 'days') return num.toFixed(1) + ' 天';
+  return num.toFixed(4);
+}
+
+function openDrawer(title, sql, foot) {
+  document.getElementById('drawer-title').textContent = title;
+  document.getElementById('drawer-sql').textContent = sql;
+  document.getElementById('drawer-foot').textContent = foot || '';
+  drawer.classList.add('open');
+}
+
+document.getElementById('drawer-close').addEventListener('click', () => drawer.classList.remove('open'));
+
+async function loadHealth() {
+  try {
+    const data = await (await fetch('/api/health')).json();
+    const llm = data.llm ? '模型已接入' : '未配置模型';
+    document.getElementById('meta').textContent = `数据截止 ${data.today} · ${data.metric_count} 个指标 · ${llm}`;
+  } catch (err) {
+    document.getElementById('meta').textContent = '服务连接失败';
+  }
+}
+
+function renderTabs() {
+  tabsEl.innerHTML = '';
+  for (const dash of state.dashboards) {
+    const btn = el('button', dash.key === state.key ? 'active' : '', dash.title);
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      if (state.key === dash.key) return;
+      state.key = dash.key;
+      renderTabs();
+      loadDashboard();
+    });
+    tabsEl.appendChild(btn);
+  }
+}
+
+function renderKpis(data) {
+  kpisEl.innerHTML = '';
+  for (const kpi of data.kpis || []) {
+    const card = el('div', 'kpi');
+    const label = el('div', 'label');
+    label.append(el('span', null, kpi.name), el('span', 'tag', kpi.mode_label));
+    const value = el('div', 'value', kpi.display);
+    const sub = el('div', 'sub', kpi.as_of ? `截至 ${kpi.as_of}` : `${data.days} 天口径`);
+    const btn = el('button', 'sql-btn', 'SQL');
+    btn.type = 'button';
+    btn.addEventListener('click', () => openDrawer(`${kpi.name} · ${kpi.metric_id}`, kpi.sql, kpi.footnote));
+    card.append(label, value, sub, btn);
+    card.title = kpi.footnote;
+    kpisEl.appendChild(card);
+  }
+}
+
+async function renderTrends(data) {
+  trendsEl.innerHTML = '';
+  for (const trend of data.trends || []) {
+    const card = el('div', 'card');
+    const head = el('div', 'card-head');
+    const title = el('h3', null, trend.title);
+    head.append(title, el('span', 'metric', `${trend.metric_id} · ${trend.unit}`));
+    const chartBox = el('div', 'chart');
+    card.append(head, chartBox, el('div', 'foot', trend.footnote));
+
+    const details = document.createElement('details');
+    details.appendChild(el('summary', null, 'SQL 溯源'));
+    details.appendChild(el('pre', 'sql', trend.sql));
+    card.appendChild(details);
+    trendsEl.appendChild(card);
+
+    if (!trend.chart || !trend.chart.spec || trend.chart.chart_type === 'none') {
+      chartBox.appendChild(el('div', 'foot', '无趋势数据'));
+      continue;
+    }
+    if (typeof vegaEmbed === 'undefined') {
+      chartBox.appendChild(el('div', 'foot', '图表库未加载，数据见 SQL 或对话工作台'));
+      continue;
+    }
+    const spec = JSON.parse(JSON.stringify(trend.chart.spec));
+    if (!spec.width) spec.width = Math.max(320, Math.min(chartBox.clientWidth - 8 || 480, 560));
+    try {
+      await vegaEmbed(chartBox, spec, { actions: false, renderer: 'canvas' });
+    } catch (err) {
+      chartBox.innerHTML = '';
+      chartBox.appendChild(el('div', 'foot', '图表渲染失败，请点开 SQL 核对数据'));
+    }
+  }
+}
+
+function renderTables(data) {
+  tablesEl.innerHTML = '';
+  for (const table of data.tables || []) {
+    const card = el('div', 'card');
+    const head = el('div', 'card-head');
+    head.append(el('h3', null, table.title), el('span', 'metric', `按 ${table.dim_label} 拆分 · Top ${table.limit}`));
+    card.appendChild(head);
+
+    const tableEl = document.createElement('table');
+    tableEl.className = 'data';
+    const thead = document.createElement('thead');
+    const tr = document.createElement('tr');
+    tr.appendChild(el('th', null, table.dim_label));
+    for (const col of table.columns) {
+      const th = el('th');
+      th.append(el('span', null, col.label), el('span', 'th-mode', col.mode_label));
+      tr.appendChild(th);
+    }
+    thead.appendChild(tr);
+    const tbody = document.createElement('tbody');
+    for (const row of table.rows) {
+      const trb = document.createElement('tr');
+      trb.appendChild(el('td', null, String(row[table.dim] ?? '—')));
+      for (const col of table.columns) {
+        trb.appendChild(el('td', null, fmt(row[col.key], col.unit)));
+      }
+      tbody.appendChild(trb);
+    }
+    tableEl.append(thead, tbody);
+    card.appendChild(tableEl);
+
+    const details = document.createElement('details');
+    details.appendChild(el('summary', null, `SQL 溯源（${table.sqls.length} 条）`));
+    table.sqls.forEach((sql, idx) => {
+      details.appendChild(el('div', 'foot', table.footnotes[idx] || ''));
+      details.appendChild(el('pre', 'sql', sql));
+    });
+    card.appendChild(details);
+    tablesEl.appendChild(card);
+  }
+}
+
+async function loadDashboard() {
+  loadingEl.classList.add('on');
+  try {
+    const resp = await fetch(`/api/dashboard/${state.key}?days=${state.days}`);
+    if (!resp.ok) {
+      let detail = resp.statusText;
+      try { const body = await resp.json(); detail = body.detail || detail; } catch (err) {}
+      throw new Error(detail);
+    }
+    const data = await resp.json();
+    document.getElementById('title').textContent = data.title;
+    document.getElementById('subtitle').textContent = data.subtitle || '';
+    document.getElementById('range-info').textContent = `${data.start} ~ ${data.end}（${data.days} 天）`;
+    renderKpis(data);
+    await renderTrends(data);
+    renderTables(data);
+  } catch (err) {
+    document.getElementById('title').textContent = '加载失败';
+    document.getElementById('subtitle').textContent = err.message;
+    kpisEl.innerHTML = '';
+    trendsEl.innerHTML = '';
+    tablesEl.innerHTML = '';
+    tablesEl.appendChild(el('div', 'error', '看板加载失败：' + err.message));
+  } finally {
+    loadingEl.classList.remove('on');
+  }
+}
+
+async function init() {
+  await loadHealth();
+  try {
+    state.dashboards = await (await fetch('/api/dashboards')).json();
+    if (state.dashboards.length && !state.dashboards.some((d) => d.key === state.key)) {
+      state.key = state.dashboards[0].key;
+    }
+  } catch (err) {
+    tablesEl.appendChild(el('div', 'error', '看板列表加载失败：' + err.message));
+    return;
+  }
+  renderTabs();
+  await loadDashboard();
+}
+
+document.getElementById('days').addEventListener('change', (event) => {
+  state.days = Number(event.target.value);
+  loadDashboard();
+});
+document.getElementById('refresh').addEventListener('click', () => loadDashboard());
+
+init();
+</script>
+</body>
+</html>

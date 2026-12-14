@@ -23,21 +23,8 @@ from agent.slots import Period, extract_slots
 from agent.sqlguard import check as guard_sql
 from agent.state import AgentState
 from semantic.cli import _connect
+from semantic.format import DIM_LABELS, fmt_value
 from semantic.renderer import Metric, load_metrics
-
-DIM_LABELS = {
-    "dt": "日期",
-    "drama_id": "剧集",
-    "genre": "题材",
-    "channel_id": "渠道",
-    "city_tier": "城市层级",
-    "device_type": "设备",
-    "pay_type": "付费类型",
-    "action_type": "动作类型",
-    "campaign_id": "投放计划",
-    "is_pay_node": "卡点集",
-    "episode_no": "集序号",
-}
 
 REFUSAL_TEXT = (
     "这个问题当前版本不回答。已上线能力：42 个核心指标查询、口径问答、临时取数。"
@@ -56,28 +43,6 @@ def latest_date(con: Any, fallback: date | None = None) -> str:
             value = row[0]
             return value.isoformat() if hasattr(value, "isoformat") else str(value)[:10]
     return (fallback or date.today()).isoformat()
-
-
-def fmt_value(value: Any, unit: str) -> str:
-    if value is None:
-        return "—"
-    try:
-        v = float(value)
-    except (TypeError, ValueError):
-        return str(value)
-    if unit == "ratio":
-        return f"{v * 100:.2f}%"
-    if unit == "cnt":
-        return f"{v:,.0f}"
-    if unit == "cny":
-        return f"¥{v:,.2f}"
-    if unit == "sec":
-        return f"{v:.1f} 秒"
-    if unit == "times":
-        return f"{v:.2f} 次"
-    if unit == "days":
-        return f"{v:.1f} 天"
-    return f"{v:,.4f}"
 
 
 class AnalysisAgent:
