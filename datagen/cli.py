@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import argparse
 import sys
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from datagen.config import BusinessRules, ScaleConfig
@@ -21,9 +21,15 @@ DEFAULT_LAKE = "data/lake"
 
 
 def _build_cfg(args: argparse.Namespace) -> ScaleConfig:
+    if args.start:
+        start = date.fromisoformat(args.start)
+    else:
+        # 默认生成"截止今天"的近 N 天，避免数据湖停在历史某个月
+        end = date.fromisoformat(args.end) if args.end else date.today()
+        start = end - timedelta(days=args.days - 1)
     return ScaleConfig(
         seed=args.seed,
-        start_date=date.fromisoformat(args.start),
+        start_date=start,
         days=args.days,
         drama_cnt=args.dramas,
         user_cnt=args.users,
@@ -63,7 +69,8 @@ def main(argv: list[str] | None = None) -> int:
         p.add_argument("--users", type=int, default=300_000)
         p.add_argument("--dramas", type=int, default=800)
         p.add_argument("--seed", type=int, default=20261214)
-        p.add_argument("--start", default="2026-01-01")
+        p.add_argument("--start", default=None, help="起始日；不给则按截止日倒推")
+        p.add_argument("--end", default=None, help="截止日，默认今天")
         p.add_argument("--volume-factor", type=float, default=1.0)
 
     p_gen = sub.add_parser("gen", help="生成 ODS 数据")

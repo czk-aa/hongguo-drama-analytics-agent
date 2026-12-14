@@ -19,7 +19,7 @@ cases:
     expect_keywords: [口径]
     category: 指标查询
   - id: g002
-    question: 2026-01-07 的完播率是多少
+    question: 今天的完播率是多少
     route: metric
     metric_id: content_finish_rate
     expect_chart: kpi

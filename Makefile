@@ -14,7 +14,7 @@ help:  ## 显示可用命令
 	@echo "ps        查看容器状态"
 	@echo "health    逐服务健康检查"
 	@echo "topics    列出 Kafka topic"
-	@echo "gen       生成 ODS 基线数据（30天/30万用户）"
+	@echo "gen       生成 ODS 基线数据（默认截止今天，近30天/30万用户）"
 	@echo "rules     校验五条业务规律"
 	@echo "transform 执行 DWD/DWS/ADS 分层加工"
 	@echo "gate      数据质量门禁"
