@@ -465,8 +465,10 @@ function renderPrediction(data) {
 
   const verified = pred.verified || {};
   if (pred.window) {
+    const cut = pred.censored_cut ? `，已剔除窗口前已上线的 ${pred.censored_cut} 部存量剧` : '';
     card.appendChild(el('div', 'verified',
-      `预测窗口 ${pred.window.start} ~ ${pred.window.end}（近 ${pred.window.days} 天进入观察期的剧，与上方区间选择器无关）`
+      `预测窗口 ${pred.window.start} ~ ${pred.window.end}` +
+      `（近 ${pred.window.days} 天新进入观察期的剧${cut}，与上方区间选择器无关）`
     ));
   }
   if (verified.n) {

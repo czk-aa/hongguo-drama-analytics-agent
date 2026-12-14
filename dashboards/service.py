@@ -12,6 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
+import pandas as pd
 import yaml
 
 from agent.chart import ChartPlan, build_chart, validate_spec
@@ -221,16 +222,26 @@ def _prediction_block(
     # 若按 7 天取候选，所有剧都没走完标签期，"实际结果"整列只能是待验证
     recent_days = int(spec.get("recent_days", 30))
     pred_start = (date.fromisoformat(end) - timedelta(days=recent_days - 1)).isoformat()
+    exclude_censored = bool(spec.get("exclude_censored", True))
 
     predictor = _predictor(str(Path(lake).resolve()), feature_days, label_days, top_ratio)
     try:
-        candidates, meta = predictor.predict(pred_start, end, top_n=None)
+        candidates, _meta = predictor.predict(pred_start, end, top_n=None)
         summary = predictor.summary()
         training = predictor.training_frame()
     except PredictorNotReady as exc:
         return {"available": False, "title": title, "reason": str(exc)}
     except Exception as exc:  # 预测失败不能让整个看板 500
         return {"available": False, "title": title, "reason": f"{type(exc).__name__}: {exc}"}
+
+    # "最近上线"只保留窗口内新进入观察期的剧：数据窗口起点就存在的存量剧
+    # 首页表现反映的是历史热度，排在预测榜首没有业务意义
+    censored_cut = 0
+    if exclude_censored and not training.empty:
+        floor = pd.Timestamp(training["first_dt"].min())
+        kept = [row for row in candidates if pd.Timestamp(row["first_dt"]) > floor]
+        censored_cut = len(candidates) - len(kept)
+        candidates = kept
 
     known = {
         int(row.drama_id): {"label_play": float(row.label_play), "label": int(row.label)}
@@ -263,7 +274,8 @@ def _prediction_block(
     return {
         "available": True,
         "title": title,
-        "candidates": meta.get("candidates", 0),
+        "candidates": len(candidates),
+        "censored_cut": censored_cut,
         "window": {"start": pred_start, "end": end, "days": recent_days},
         "rows": rows,
         "verified": {

@@ -106,6 +106,8 @@ dashboards:
       title: 新剧预测榜
       top_n: 10
       recent_days: 30
+      # 剔除数据窗口起点就存在的存量剧，只排窗口内新进入观察期的剧
+      exclude_censored: true
       feature_days: 3
       label_days: 7
       top_ratio: 0.1

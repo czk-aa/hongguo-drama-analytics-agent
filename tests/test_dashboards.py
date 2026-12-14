@@ -109,7 +109,13 @@ def test_prediction_dashboard_builds(e2e_lake: Path, con) -> None:
     for dash in CONFIG:
         item = dict(dash)
         if item["key"] == "prediction":
-            item["prediction"] = {**item["prediction"], "feature_days": 2, "label_days": 2}
+            item["prediction"] = {
+                **item["prediction"],
+                "feature_days": 2,
+                "label_days": 2,
+                # 小型数据湖里所有剧都在窗口起点，无法剔除存量剧
+                "exclude_censored": False,
+            }
         config.append(item)
 
     data = build_dashboard("prediction", START, END, con, METRICS, config, lake=e2e_lake)
