@@ -130,7 +130,9 @@ def test_env_example_is_referenced_by_compose() -> None:
         for line in ENV_EXAMPLE.read_text(encoding="utf-8").splitlines()
         if "=" in line and not line.strip().startswith("#")
     ]
-    # 应用侧连接串是给 Spark/Python 用的，不要求出现在 compose 中
-    compose_keys = {k for k in keys if not k.startswith(("S3_", "PG_DSN", "CLICKHOUSE_URL"))}
+    # 应用侧连接串与模型密钥是给 Spark/Python/Agent 用的，不要求出现在 compose 中
+    compose_keys = {
+        k for k in keys if not k.startswith(("S3_", "PG_DSN", "CLICKHOUSE_URL", "DEEPSEEK_"))
+    }
     unused = sorted(k for k in compose_keys if k not in text)
     assert unused == [], f".env.example 中这些变量未被 compose 使用: {unused}"

@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate test lint ci
+.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate agent eval test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -22,6 +22,8 @@ help:  ## 显示可用命令
 	@echo "metrics   42 个指标可执行性校验"
 	@echo "snapshot  打印核心指标快照"
 	@echo "validate  校验指标字典"
+	@echo "agent     自然语言问数（Agent，示例 q=\"最近7天各渠道的完播率\"）"
+	@echo "eval      跑 Golden Set 评测"
 	@echo "test      运行测试"
 	@echo "lint      代码风格检查"
 	@echo "ci        validate + lint + test"
@@ -76,11 +78,17 @@ snapshot:  ## 打印核心指标快照
 validate:  ## 校验指标字典
 	python scripts/validate_metrics.py --summary
 
+agent:  ## 自然语言问数：make agent q="最近7天各渠道的完播率"
+	python -m agent.cli --lake data/lake "$(q)"
+
+eval:  ## Golden Set 评测（无密钥时临时取数用例自动跳过）
+	python -m eval.run_eval --lake data/lake
+
 test:  ## 运行测试
 	python -m pytest tests -q
 
 lint:  ## 代码风格
-	python -m ruff check datagen transform semantic scripts tests
-	python -m ruff format --check datagen transform semantic scripts tests
+	python -m ruff check agent datagen eval semantic scripts tests transform
+	python -m ruff format --check agent datagen eval semantic scripts tests transform
 
 ci: validate lint test  ## 提交前全量校验

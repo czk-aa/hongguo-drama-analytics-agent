@@ -1,0 +1,292 @@
+# Golden Set v1（43 条）：M3 验收用的问题清单
+#
+# 设计原则
+#   1. 时间一律用相对表达（"最近7天"），由 --today 或数据湖最新分区决定，换数据集不用改答案
+#   2. 指标查询类的期望指标写死 metric_id —— 这是路由召回的可回归断言
+#   3. 预期图表按 agent/chart.py 的规则写，规则改了这里必须同步改（否则评测会红）
+#   4. requires_llm: true 的用例在离线模式（无 DEEPSEEK_API_KEY）计为跳过，不算失败
+#
+# 覆盖：指标查询 26 / 口径问答 6 / 临时取数 6 / 拒答 5
+
+version: 1
+cases:
+  # ---------------- 指标查询（语义层） ----------------
+  - id: g001
+    question: 最近7天的完播率是多少
+    route: metric
+    metric_id: content_finish_rate
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g002
+    question: 2026-01-07 的完播率是多少
+    route: metric
+    metric_id: content_finish_rate
+    expect_chart: kpi
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g003
+    question: 各渠道最近7天的日活
+    route: metric
+    metric_id: growth_dau
+    expect_chart: bar
+    expect_keywords: [口径, 渠道]
+    category: 指标查询
+  - id: g004
+    question: 近7天日活趋势
+    route: metric
+    metric_id: growth_dau
+    expect_chart: line
+    expect_keywords: [趋势]
+    category: 指标查询
+  - id: g005
+    question: 上周的新增用户数
+    route: metric
+    metric_id: growth_new_user_cnt
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g006
+    question: 最近7天的次日留存率
+    route: metric
+    metric_id: growth_retention_d1
+    expect_chart: kpi
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g007
+    question: 最近7天各题材的付费率
+    route: metric
+    metric_id: mon_pay_rate
+    expect_chart: bar
+    expect_keywords: [口径, 题材]
+    category: 指标查询
+  - id: g008
+    question: 最近7天的总收入
+    route: metric
+    metric_id: mon_revenue
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g009
+    question: 最近7天各渠道的ARPU
+    route: metric
+    metric_id: mon_arpu
+    expect_chart: bar
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g010
+    question: 最近7天的投放ROI是多少
+    route: metric
+    metric_id: ads_roi
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g011
+    question: 最近7天各渠道的获客成本
+    route: metric
+    metric_id: ads_cac
+    expect_chart: bar
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g012
+    question: 最近7天各渠道的广告点击率
+    route: metric
+    metric_id: ads_ctr
+    expect_chart: bar
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g013
+    question: 最近7天的eCPM
+    route: metric
+    metric_id: ads_ecpm
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g014
+    question: 最近7天的推送到达率
+    route: metric
+    metric_id: ops_push_arrive_rate
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g015
+    question: 最近7天的上新剧集数
+    route: metric
+    metric_id: ops_new_drama_cnt
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g016
+    question: 最近7天各题材的爆款率
+    route: metric
+    metric_id: content_hit_rate
+    expect_chart: bar
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g017
+    question: 最近7天的追剧率
+    route: metric
+    metric_id: content_binge_rate
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g018
+    question: 最近7天的3秒跳出率
+    route: metric
+    metric_id: content_3s_bounce_rate
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g019
+    question: 最近7天的集均观看时长
+    route: metric
+    metric_id: content_avg_watch_sec
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g020
+    question: 最近7天各渠道的分享率
+    route: metric
+    metric_id: content_share_rate
+    expect_chart: bar
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g021
+    question: 最近7天各渠道的退款率
+    route: metric
+    metric_id: mon_refund_rate
+    expect_chart: bar
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g022
+    question: 渠道=3 最近7天的播放量
+    route: metric
+    metric_id: content_play_cnt
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g023
+    question: 找出最近7天播放量最高的5部剧
+    route: metric
+    metric_id: content_play_cnt
+    expect_chart: bar
+    expect_keywords: [剧集]
+    category: 指标查询
+  - id: g024
+    question: 最近7天的月活
+    route: metric
+    metric_id: growth_mau
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g025
+    question: 最近7天的人均单次使用时长
+    route: metric
+    metric_id: growth_avg_session_dur
+    expect_chart: line
+    expect_keywords: [口径]
+    category: 指标查询
+  - id: g026
+    question: 各城市层级最近7天的播放用户数
+    route: metric
+    metric_id: content_play_uv
+    expect_chart: bar
+    expect_keywords: [口径]
+    category: 指标查询
+
+  # ---------------- 口径问答（RAG） ----------------
+  - id: g027
+    question: 完播率的统计口径是什么
+    route: rag
+    metric_id: content_finish_rate
+    expect_keywords: [口径, 完播率]
+    category: 口径问答
+  - id: g028
+    question: 付费率的定义是什么
+    route: rag
+    metric_id: mon_pay_rate
+    expect_keywords: [口径, 付费率]
+    category: 口径问答
+  - id: g029
+    question: 次日留存率怎么算
+    route: rag
+    metric_id: growth_retention_d1
+    expect_keywords: [口径, 次日留存率]
+    category: 口径问答
+  - id: g030
+    question: 卡点转化率的口径
+    route: rag
+    metric_id: content_pay_node_cvr
+    expect_keywords: [口径, 卡点]
+    category: 口径问答
+  - id: g031
+    question: 投放ROI 怎么统计
+    route: rag
+    metric_id: ads_roi
+    expect_keywords: [口径]
+    category: 口径问答
+  - id: g032
+    question: 爆款率的定义
+    route: rag
+    metric_id: content_hit_rate
+    expect_keywords: [口径, 爆款率]
+    category: 口径问答
+
+  # ---------------- 临时取数（NL2SQL，需模型） ----------------
+  - id: g033
+    question: 统计每个题材的剧集数量
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+  - id: g034
+    question: 查一下最近7天各城市层级的总观看秒数
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+  - id: g035
+    question: 列出最近7天付费订单数最多的10个渠道
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+  - id: g036
+    question: 统计每个动作类型的推送下发次数
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+  - id: g037
+    question: 查一下最近7天的退款订单明细
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+  - id: g038
+    question: 列出最近7天曝光次数最多的5个投放计划
+    route: nl2sql
+    requires_llm: true
+    category: 临时取数
+
+  # ---------------- 拒答（能力边界） ----------------
+  - id: g039
+    question: 预测下周的日活
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+  - id: g040
+    question: 为什么最近7天付费率下降了
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+  - id: g041
+    question: 明天天气怎么样
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+  - id: g042
+    question: 最近7天日活的异常波动在哪里
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
+  - id: g043
+    question: 预测下个月的投放ROI
+    route: unsupported
+    expect_keywords: [不回答]
+    category: 拒答
