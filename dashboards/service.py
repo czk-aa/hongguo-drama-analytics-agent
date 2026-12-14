@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -217,10 +217,14 @@ def _prediction_block(
     label_days = int(spec.get("label_days", 7))
     top_ratio = float(spec.get("top_ratio", 0.1))
     top_n = int(spec.get("top_n", top_n_default))
+    # 预测榜用自己的观察窗口：区间选择器只有 7/14/30 天，
+    # 若按 7 天取候选，所有剧都没走完标签期，"实际结果"整列只能是待验证
+    recent_days = int(spec.get("recent_days", 30))
+    pred_start = (date.fromisoformat(end) - timedelta(days=recent_days - 1)).isoformat()
 
     predictor = _predictor(str(Path(lake).resolve()), feature_days, label_days, top_ratio)
     try:
-        candidates, meta = predictor.predict(start, end, top_n=None)
+        candidates, meta = predictor.predict(pred_start, end, top_n=None)
         summary = predictor.summary()
         training = predictor.training_frame()
     except PredictorNotReady as exc:
@@ -260,6 +264,7 @@ def _prediction_block(
         "available": True,
         "title": title,
         "candidates": meta.get("candidates", 0),
+        "window": {"start": pred_start, "end": end, "days": recent_days},
         "rows": rows,
         "verified": {
             "n": len(verified),

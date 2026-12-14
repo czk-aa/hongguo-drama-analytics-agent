@@ -464,6 +464,11 @@ function renderPrediction(data) {
   card.appendChild(chips);
 
   const verified = pred.verified || {};
+  if (pred.window) {
+    card.appendChild(el('div', 'verified',
+      `预测窗口 ${pred.window.start} ~ ${pred.window.end}（近 ${pred.window.days} 天进入观察期的剧，与上方区间选择器无关）`
+    ));
+  }
   if (verified.n) {
     card.appendChild(el('div', 'verified',
       `已验证 ${verified.n} 部：预测 Top${verified.top_k} 命中 ${verified.hits} 部` +

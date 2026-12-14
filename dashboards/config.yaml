@@ -105,6 +105,7 @@ dashboards:
     prediction:
       title: 新剧预测榜
       top_n: 10
+      recent_days: 30
       feature_days: 3
       label_days: 7
       top_ratio: 0.1

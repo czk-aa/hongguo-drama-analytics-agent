@@ -116,6 +116,7 @@ def test_prediction_dashboard_builds(e2e_lake: Path, con) -> None:
     pred = data["prediction"]
     assert pred["available"] is True
     assert pred["rows"], "预测榜不应为空"
+    assert pred["window"]["days"] >= 10, "预测窗口必须覆盖完整标签期"
     assert all(0.0 <= row["probability"] <= 1.0 for row in pred["rows"])
     assert all(row["probability_display"].endswith("%") for row in pred["rows"])
     assert pred["verified"]["n"] > 0
@@ -136,6 +137,7 @@ def test_dashboards_page(client: TestClient) -> None:
     assert resp.status_code == 200
     assert "主题看板" in resp.text
     assert "vega-lite" in resp.text
+    assert "no-cache" in resp.headers.get("cache-control", "")
 
 
 def test_dashboards_index(client: TestClient) -> None:

@@ -27,6 +27,9 @@ from agent.llm import LLM
 from dashboards.service import build_dashboard, list_dashboards
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+# 页面是纯静态但迭代频繁：必须让浏览器每次回源校验，
+# 否则会出现"后端已更新、前端还是旧 JS"的空白页
+NO_CACHE = {"Cache-Control": "no-cache, must-revalidate"}
 
 # done 事件只暴露前端真正要用的字段，避免把内部状态（连接、列元信息）漏出去
 PUBLIC_KEYS = (
@@ -110,11 +113,11 @@ def create_app(
 
     @app.get("/")
     def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html")
+        return FileResponse(STATIC_DIR / "index.html", headers=NO_CACHE)
 
     @app.get("/dashboards")
     def dashboards_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "dashboards.html")
+        return FileResponse(STATIC_DIR / "dashboards.html", headers=NO_CACHE)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
