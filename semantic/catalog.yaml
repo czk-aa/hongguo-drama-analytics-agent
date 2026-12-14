@@ -1,0 +1,186 @@
+# ADS 表契约（M0 冻结）
+# 作用：指标字典中的 source_table 与 dimensions 必须在此登记，否则校验失败。
+# 约定：ADS 表只做"指标已算好"的宽表，字段即指标分子/分母；不在此层的明细一律回到 DWD。
+# 每个指标必须是「可加度量相加 + 比值在查询时计算」的形式，禁止在 ADS 存百分比（会破坏可加性）。
+
+version: 1
+warehouse: clickhouse
+default_database: ads
+
+tables:
+  - table: ads_content_drama_daily
+    database: ads
+    layer: ads
+    engine: ReplacingMergeTree
+    grain: [dt, drama_id]
+    partition_by: toYYYYMM(dt)
+    order_by: [dt, drama_id, channel_id, city_tier, device_type]
+    comment: 内容域-剧集日粒度宽表，内容类指标的唯一取数来源
+    columns:
+      - {name: dt, type: Date, desc: 业务日期}
+      - {name: drama_id, type: UInt32, desc: 剧集ID}
+      - {name: genre, type: LowCardinality(String), desc: 题材（维度属性，不参与去重口径）}
+      - {name: channel_id, type: UInt8, desc: 来源渠道}
+      - {name: city_tier, type: LowCardinality(String), desc: 城市层级（一线/新一线/二线/三线及以下）}
+      - {name: device_type, type: LowCardinality(String), desc: 设备类型（iOS/Android）}
+      - {name: play_cnt, type: UInt64, desc: 起播次数}
+      - {name: valid_play_cnt, type: UInt64, desc: 有效播放次数（单次播放时长≥3秒）}
+      - {name: finish_cnt, type: UInt64, desc: 完播次数}
+      - {name: bounce_3s_cnt, type: UInt64, desc: 3秒内跳出次数}
+      - {name: total_watch_sec, type: UInt64, desc: 累计观看时长（秒）}
+      - {name: play_uv, type: UInt32, desc: 当日播放去重用户数}
+      - {name: skip_cnt, type: UInt64, desc: 拖动跳过次数}
+      - {name: like_cnt, type: UInt64, desc: 点赞次数}
+      - {name: comment_cnt, type: UInt64, desc: 评论次数}
+      - {name: share_cnt, type: UInt64, desc: 分享次数}
+      - {name: binge_uv, type: UInt32, desc: 7日内观看该剧≥3集的用户数}
+      - {name: view_uv, type: UInt32, desc: 观看该剧≥1集的用户数}
+      - {name: is_hit, type: UInt8, desc: 是否爆款（截至当日累计播放进入全站Top10%）}
+
+  - table: ads_content_episode_daily
+    database: ads
+    layer: ads
+    engine: ReplacingMergeTree
+    grain: [dt, drama_id, episode_no]
+    partition_by: toYYYYMM(dt)
+    order_by: [dt, drama_id, episode_no]
+    comment: 内容域-分集日粒度宽表，用于集均播放与集间衰减分析
+    columns:
+      - {name: dt, type: Date, desc: 业务日期}
+      - {name: drama_id, type: UInt32, desc: 剧集ID}
+      - {name: episode_no, type: UInt16, desc: 集序号，从1开始}
+      - {name: genre, type: LowCardinality(String), desc: 题材}
+      - {name: is_pay_node, type: UInt8, desc: 是否为付费卡点集}
+      - {name: play_cnt, type: UInt64, desc: 该集起播次数}
+      - {name: valid_play_cnt, type: UInt64, desc: 该集有效播放次数}
+      - {name: finish_cnt, type: UInt64, desc: 该集完播次数}
+      - {name: total_watch_sec, type: UInt64, desc: 该集累计观看时长}
+      - {name: avg_position_sec, type: Float32, desc: 平均停留位置（秒），用于定位跳出点}
+      - {name: churn_uv, type: UInt32, desc: 看完该集后不再观看下一集的用户数}
+
+  - table: ads_content_funnel_daily
+    database: ads
+    layer: ads
+    engine: ReplacingMergeTree
+    grain: [dt, drama_id]
+    partition_by: toYYYYMM(dt)
+    order_by: [dt, drama_id, genre]
+    comment: 内容域-剧集转化漏斗，卡点与追剧指标的唯一取数来源
+    columns:
+      - {name: dt, type: Date, desc: 业务日期}
+      - {name: drama_id, type: UInt32, desc: 剧集ID}
+      - {name: genre, type: LowCardinality(String), desc: 题材}
+      - {name: launch_uv, type: UInt32, desc: 起播用户数（漏斗第1层）}
+      - {name: play3s_uv, type: UInt32, desc: 观看≥3秒用户数（漏斗第2层）}
+      - {name: finish1_uv, type: UInt32, desc: 完播第1集用户数（漏斗第3层）}
+      - {name: reach_pay_node_uv, type: UInt32, desc: 到达付费卡点集用户数（漏斗第4层）}
+      - {name: pay_unlock_uv, type: UInt32, desc: 卡点付费解锁用户数（漏斗第5层）}
+      - {name: repeat_uv, type: UInt32, desc: 7日内观看该剧≥3集用户数}
+
+  - table: ads_growth_daily
+    database: ads
+    layer: ads
+    engine: ReplacingMergeTree
+    grain: [dt]
+    partition_by: toYYYYMM(dt)
+    order_by: [dt, channel_id, city_tier, device_type]
+    comment: 增长域-大盘与渠道日粒度宽表
+    columns:
+      - {name: dt, type: Date, desc: 业务日期}
+      - {name: channel_id, type: UInt8, desc: 来源渠道}
+      - {name: city_tier, type: LowCardinality(String), desc: 城市层级}
+      - {name: device_type, type: LowCardinality(String), desc: 设备类型}
+      - {name: dau, type: UInt32, desc: 日活跃用户数（当日≥1次有效播放去重）}
+      - {name: mau, type: UInt32, desc: 截至当日近30日活跃用户数}
+      - {name: new_user_cnt, type: UInt32, desc: 新增注册用户数}
+      - {name: active_user_cnt, type: UInt32, desc: 当日打开App用户数（含未播放）}
+      - {name: share_cnt, type: UInt64, desc: 分享次数}
+      - {name: share_new_user_cnt, type: UInt32, desc: 分享带来的新增用户数}
+      - {name: session_cnt, type: UInt64, desc: 会话次数}
+      - {name: total_session_sec, type: UInt64, desc: 会话总时长（秒）}
+
+  - table: ads_growth_retention_daily
+    database: ads
+    layer: ads
+    engine: ReplacingMergeTree
+    grain: [dt, cohort_date, cohort_type, day_n, channel_id]
+    partition_by: toYYYYMM(dt)
+    order_by: [dt, cohort_date, cohort_type, day_n, channel_id]
+    comment: 增长域-留存矩阵，留存率与 LTV 的唯一取数来源
+    columns:
+      - {name: dt, type: Date, desc: 统计日期}
+      - {name: cohort_date, type: Date, desc: 同期群日期}
+      - {name: cohort_type, type: LowCardinality(String), desc: 同期群类型：new=新增用户 / all=全量活跃}
+      - {name: day_n, type: UInt16, desc: 留存天数，0 表示当日}
+      - {name: channel_id, type: UInt8, desc: 来源渠道}
+      - {name: cohort_uv, type: UInt32, desc: 同期群用户数（分母）}
+      - {name: retained_uv, type: UInt32, desc: 第 day_n 日仍活跃用户数（分子）}
+      - {name: retention_rate, type: Float32, desc: 由 retained_uv/cohort_uv 预计算，仅用于 LTV 累加，禁止跨群直接平均}
+
+  - table: ads_monetization_daily
+    database: ads
+    layer: ads
+    engine: ReplacingMergeTree
+    grain: [dt, drama_id]
+    partition_by: toYYYYMM(dt)
+    order_by: [dt, drama_id, channel_id, city_tier, pay_type]
+    comment: 变现域-剧集日粒度宽表
+    columns:
+      - {name: dt, type: Date, desc: 业务日期}
+      - {name: drama_id, type: UInt32, desc: 剧集ID（渠道/会员类收入记 drama_id=0 表示大盘）}
+      - {name: genre, type: LowCardinality(String), desc: 题材}
+      - {name: channel_id, type: UInt8, desc: 来源渠道}
+      - {name: city_tier, type: LowCardinality(String), desc: 城市层级}
+      - {name: pay_type, type: LowCardinality(String), desc: 付费类型：unlock=单集解锁 / member=会员 / ad=广告分成}
+      - {name: revenue_cny, type: Float64, desc: 收入（付费+广告，未扣退款）}
+      - {name: ad_revenue_cny, type: Float64, desc: 广告收入}
+      - {name: refund_cny, type: Float64, desc: 退款金额}
+      - {name: pay_user_cnt, type: UInt32, desc: 付费用户数}
+      - {name: new_pay_user_cnt, type: UInt32, desc: 新付费用户数}
+      - {name: pay_order_cnt, type: UInt32, desc: 付费订单数}
+      - {name: unlock_ep_cnt, type: UInt64, desc: 解锁集次数}
+      - {name: member_open_cnt, type: UInt32, desc: 会员开通数}
+      - {name: member_expose_uv, type: UInt32, desc: 会员权益曝光用户数}
+      - {name: pay_node_amount_cny, type: Float64, desc: 付费卡点产生的收入}
+      - {name: pay_node_order_cnt, type: UInt32, desc: 付费卡点产生的订单数}
+      - {name: active_uv, type: UInt32, desc: 当日活跃用户数（ARPU/付费率分母，按剧维度去重）}
+      - {name: valid_play_cnt, type: UInt64, desc: 有效播放次数（为 RPM 冗余的分母，避免跨表 JOIN 放大）}
+
+  - table: ads_traffic_daily
+    database: ads
+    layer: ads
+    engine: ReplacingMergeTree
+    grain: [dt, channel_id, campaign_id]
+    partition_by: toYYYYMM(dt)
+    order_by: [dt, channel_id, campaign_id]
+    comment: 投放域-渠道/计划日粒度宽表
+    columns:
+      - {name: dt, type: Date, desc: 业务日期}
+      - {name: channel_id, type: UInt8, desc: 渠道ID}
+      - {name: campaign_id, type: UInt32, desc: 投放计划ID}
+      - {name: spend_cny, type: Float64, desc: 投放消耗}
+      - {name: exposure_cnt, type: UInt64, desc: 广告曝光次数}
+      - {name: click_cnt, type: UInt64, desc: 广告点击次数}
+      - {name: new_user_cnt, type: UInt32, desc: 该渠道带来的新增用户数}
+      - {name: new_pay_user_cnt, type: UInt32, desc: 该渠道带来的新增付费用户数}
+      - {name: revenue_cny, type: Float64, desc: 归因到该渠道的收入}
+      - {name: ad_revenue_cny, type: Float64, desc: 归因到该渠道的广告收入}
+
+  - table: ads_ops_daily
+    database: ads
+    layer: ads
+    engine: ReplacingMergeTree
+    grain: [dt, action_type]
+    partition_by: toYYYYMM(dt)
+    order_by: [dt, action_type, drama_id]
+    comment: 运营域-供给与运营动作日粒度宽表
+    columns:
+      - {name: dt, type: Date, desc: 业务日期}
+      - {name: action_type, type: LowCardinality(String), desc: 动作类型：launch=上新 / push=推送 / activity=活动 / ab=实验}
+      - {name: drama_id, type: UInt32, desc: 剧集ID（非剧集类动作记 0）}
+      - {name: new_drama_cnt, type: UInt32, desc: 当日上新剧集数}
+      - {name: push_sent_cnt, type: UInt64, desc: 推送下发次数}
+      - {name: push_arrive_cnt, type: UInt64, desc: 推送到达次数}
+      - {name: activity_uv, type: UInt32, desc: 活动曝光用户数}
+      - {name: activity_participate_uv, type: UInt32, desc: 活动参与用户数}
+      - {name: ab_group, type: LowCardinality(String), desc: AB 实验分组标识}

@@ -1,0 +1,235 @@
+# 红果短剧数据分析平台 · 单机基础设施（M0 骨架）
+# 启动：docker compose up -d      仅核心：docker compose up -d kafka minio clickhouse postgres redis
+# 说明：Spark 以宿主机 local[*] 模式运行，不在此编排，避免容器内存双算（见规划 §3.4）
+
+name: hg-analytics
+
+x-common: &common
+  restart: unless-stopped
+  networks: [hg-net]
+  logging:
+    driver: json-file
+    options:
+      max-size: "20m"
+      max-file: "3"
+
+services:
+  # ---------------- 消息队列：行为/投放实时流 ----------------
+  kafka:
+    <<: *common
+    image: apache/kafka:3.7.2
+    container_name: hg-kafka
+    ports:
+      - "${KAFKA_PORT:-29092}:29092"
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093,EXTERNAL://:29092
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092,EXTERNAL://localhost:${KAFKA_PORT:-29092}
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT,EXTERNAL:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 6
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_RETENTION_HOURS: 72
+      KAFKA_HEAP_OPTS: "-Xms512m -Xmx1g"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    mem_limit: 1536m
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/kafka/bin/kafka-broker-api-versions.sh --bootstrap-server localhost:9092 > /dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # 一次性任务：创建业务 topic（幂等，可重复执行）
+  kafka-init:
+    image: apache/kafka:3.7.2
+    container_name: hg-kafka-init
+    depends_on:
+      kafka:
+        condition: service_healthy
+    networks: [hg-net]
+    entrypoint: ["/bin/sh", "/scripts/create-topics.sh"]
+    volumes:
+      - ./infra/kafka/create-topics.sh:/scripts/create-topics.sh:ro
+    restart: "no"
+
+  # ---------------- 数据湖：S3 兼容对象存储 ----------------
+  minio:
+    <<: *common
+    # TODO(M1): 首次拉取成功后，用实际 RELEASE tag 替换 latest 以固定版本
+    image: minio/minio:latest
+    container_name: hg-minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "${MINIO_PORT:-9000}:9000"
+      - "${MINIO_CONSOLE_PORT:-9001}:9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-hgadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-hg_dev_pwd_minio}
+      MINIO_BROWSER_REDIRECT_URL: http://localhost:${MINIO_CONSOLE_PORT:-9001}
+    volumes:
+      - minio-data:/data
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/minio/health/live || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  # 一次性任务：创建数据湖桶
+  minio-init:
+    image: minio/mc:latest
+    container_name: hg-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks: [hg-net]
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-hgadmin}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-hg_dev_pwd_minio}
+      MINIO_BUCKET: ${MINIO_BUCKET:-hg-lake}
+    entrypoint: ["/bin/sh", "/scripts/init.sh"]
+    volumes:
+      - ./infra/minio/init.sh:/scripts/init.sh:ro
+    restart: "no"
+
+  # ---------------- OLAP：明细与指标集市 ----------------
+  clickhouse:
+    <<: *common
+    image: clickhouse/clickhouse-server:24.8
+    container_name: hg-clickhouse
+    ports:
+      - "${CLICKHOUSE_HTTP_PORT:-8123}:8123"
+      - "${CLICKHOUSE_NATIVE_PORT:-9009}:9000"
+    environment:
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-hg}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-hg}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-hg_dev_pwd}
+      CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    volumes:
+      - ch-data:/var/lib/clickhouse
+      - ch-logs:/var/log/clickhouse-server
+      - ./infra/clickhouse/init:/docker-entrypoint-initdb.d:ro
+    mem_limit: 4096m
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user \"$$CLICKHOUSE_USER\" --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1' > /dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # ---------------- 关系库：指标字典/元数据/会话/向量 ----------------
+  postgres:
+    <<: *common
+    image: pgvector/pgvector:pg16
+    container_name: hg-postgres
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-hg}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-hg_dev_pwd}
+      POSTGRES_DB: ${POSTGRES_DB:-hg_dw}
+      TZ: Asia/Shanghai
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+      - ./infra/postgres/init:/docker-entrypoint-initdb.d:ro
+    mem_limit: 1024m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\" || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  # ---------------- 缓存：会话/语义缓存/限流 ----------------
+  redis:
+    <<: *common
+    image: redis:7.2-alpine
+    container_name: hg-redis
+    command: ["redis-server", "--appendonly", "yes", "--requirepass", "${REDIS_PASSWORD:-hg_dev_pwd}"]
+    ports:
+      - "${REDIS_PORT:-6379}:6379"
+    volumes:
+      - redis-data:/data
+    mem_limit: 320m
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$${REDIS_PASSWORD}\" ping | grep -q PONG || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-hg_dev_pwd}
+
+  # ---------------- 调度：Airflow（LocalExecutor） ----------------
+  airflow:
+    <<: *common
+    image: apache/airflow:2.9.3-python3.11
+    container_name: hg-airflow
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    ports:
+      - "${AIRFLOW_PORT:-8080}:8080"
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER:-hg}:${POSTGRES_PASSWORD:-hg_dev_pwd}@postgres:5432/${AIRFLOW_DB:-airflow}
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      AIRFLOW__CORE__DEFAULT_TIMEZONE: Asia/Shanghai
+      AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY:-46BKJoQYlPPOexq0OhDZnIlNepKFf87WFwLbfzqDDho=}
+      AIRFLOW__CORE__PARALLELISM: "4"
+      AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: "2"
+      AIRFLOW__WEBSERVER__EXPOSE_CONFIG: "true"
+      _AIRFLOW_WWW_USER_USERNAME: admin
+      _AIRFLOW_WWW_USER_PASSWORD: admin
+      TZ: Asia/Shanghai
+      # Spark 作业以 host 模式运行所需连接信息（M1 启用）
+      S3_ENDPOINT: http://minio:9000
+      S3_ACCESS_KEY: ${MINIO_ROOT_USER:-hgadmin}
+      S3_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-hg_dev_pwd_minio}
+      S3_BUCKET: ${MINIO_BUCKET:-hg-lake}
+      CLICKHOUSE_HOST: clickhouse
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-hg}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-hg_dev_pwd}
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-hg}
+    volumes:
+      - ./airflow/dags:/opt/airflow/dags
+      - airflow-logs:/opt/airflow/logs
+      - ./airflow/plugins:/opt/airflow/plugins
+    command: ["airflow", "standalone"]
+    mem_limit: 2048m
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 12
+      start_period: 120s
+
+networks:
+  hg-net:
+    name: hg-net
+    driver: bridge
+
+volumes:
+  kafka-data:
+  minio-data:
+  ch-data:
+  ch-logs:
+  pg-data:
+  redis-data:
+  airflow-logs:

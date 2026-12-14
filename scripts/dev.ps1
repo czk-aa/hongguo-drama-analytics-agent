@@ -1,0 +1,50 @@
+# Windows 下的 Makefile 替代：pwsh scripts/dev.ps1 <command>
+# 用法示例：pwsh scripts/dev.ps1 up-core
+
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'ps', 'health', 'topics', 'validate', 'test', 'lint', 'ci')]
+    [string]$Command
+)
+
+$ErrorActionPreference = 'Stop'
+$root = Split-Path -Parent $PSScriptRoot
+Set-Location $root
+
+function Invoke-Compose {
+    param([string[]]$Args)
+    & docker compose @Args
+    if ($LASTEXITCODE -ne 0) { throw "docker compose $($Args -join ' ') 失败" }
+}
+
+switch ($Command) {
+    'up' {
+        if (-not (Test-Path '.env') -and (Test-Path '.env.example')) {
+            Copy-Item '.env.example' '.env'
+            Write-Host '已从 .env.example 生成 .env'
+        }
+        Invoke-Compose @('up', '-d')
+        Write-Host 'Airflow: http://localhost:8080 (admin/admin)'
+        Write-Host 'MinIO Console: http://localhost:9001'
+    }
+    'up-core' {
+        if (-not (Test-Path '.env') -and (Test-Path '.env.example')) { Copy-Item '.env.example' '.env' }
+        Invoke-Compose @('up', '-d', 'kafka', 'minio', 'clickhouse', 'postgres', 'redis', 'kafka-init', 'minio-init')
+    }
+    'down'    { Invoke-Compose @('down') }
+    'clean'   { Invoke-Compose @('down', '-v'); Write-Host '数据卷已删除' }
+    'ps'      { Invoke-Compose @('ps') }
+    'health'  { Invoke-Compose @('ps', '--format', 'table {{.Name}}\t{{.Status}}') }
+    'topics'  {
+        & docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
+    }
+    'validate' { & python scripts/validate_metrics.py --summary }
+    'test'     { & python -m pytest tests -q }
+    'lint'     { & python -m ruff check scripts tests; & python -m ruff format --check scripts tests }
+    'ci' {
+        & python scripts/validate_metrics.py --summary
+        if ($LASTEXITCODE -ne 0) { throw '指标字典校验失败' }
+        & python -m pytest tests -q
+        if ($LASTEXITCODE -ne 0) { throw '测试失败' }
+    }
+}

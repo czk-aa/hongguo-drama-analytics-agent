@@ -1,0 +1,214 @@
+# 内容域指标字典（12 个）
+# 约定
+#   1) SQL 模板占位符固定为 {start_date} / {end_date}，其余参数按需声明并使用 {} 包裹
+#   2) 维度下钻由语义层渲染器把模板包成 CTE 后注入 GROUP BY，模板本身只表达"分子/分母怎么算"
+#   3) value_range 为业务合理区间，越界即触发数据质量告警（M2 质量门禁用）
+#   4) additivity 决定跨周期聚合方式：additive 可直加，non_additive 必须重算
+
+domain: content
+owner: content-analytics
+metrics:
+  - metric_id: content_play_cnt
+    name: 播放量
+    definition: 统计周期内的起播次数，每次进入播放页计一次，不去重
+    formula: sum(play_cnt)
+    unit: cnt
+    additivity: additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier, device_type]
+    source_table: ads_content_drama_daily
+    synonyms: [播放量, 播放次数, 起播次数, play count, vv]
+    sql: |
+      SELECT dt, drama_id, sum(play_cnt) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 1, value_range: [0, 1000000000]}
+
+  - metric_id: content_play_uv
+    name: 播放用户数
+    definition: 统计周期内产生有效播放的去重用户数，日粒度口径，跨天不可直接相加
+    formula: uniqExact(user_id) WHERE play_duration >= 3
+    unit: cnt
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier, device_type]
+    source_table: ads_content_drama_daily
+    synonyms: [播放用户数, 观看人数, 播放UV, play uv]
+    sql: |
+      SELECT dt, drama_id, sum(play_uv) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 1, value_range: [0, 1000000000]}
+
+  - metric_id: content_finish_rate
+    name: 完播率
+    definition: 完播次数占有效播放次数的比例，有效播放指单次播放时长≥3秒
+    formula: sum(finish_cnt) / nullIf(sum(valid_play_cnt), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier, device_type]
+    source_table: ads_content_drama_daily
+    synonyms: [完播率, 看完率, 播完率, completion rate, finish rate]
+    sql: |
+      SELECT dt, drama_id, sum(finish_cnt) / nullIf(sum(valid_play_cnt), 0) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: content_3s_bounce_rate
+    name: 3秒跳出率
+    definition: 播放时长不足3秒即退出的次数占起播次数的比例
+    formula: sum(bounce_3s_cnt) / nullIf(sum(play_cnt), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier, device_type]
+    source_table: ads_content_drama_daily
+    synonyms: [3秒跳出率, 三秒跳出率, 跳出率, 秒退率, bounce rate]
+    sql: |
+      SELECT dt, drama_id, sum(bounce_3s_cnt) / nullIf(sum(play_cnt), 0) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: content_avg_watch_sec
+    name: 集均观看时长
+    definition: 有效播放累计观看总时长除以有效播放次数，单位为秒
+    formula: sum(total_watch_sec) / nullIf(sum(valid_play_cnt), 0)
+    unit: sec
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier, device_type]
+    source_table: ads_content_drama_daily
+    synonyms: [集均观看时长, 平均观看时长, 人均时长, avg watch time]
+    sql: |
+      SELECT dt, drama_id, sum(total_watch_sec) / nullIf(sum(valid_play_cnt), 0) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 7200]}
+
+  - metric_id: content_ep_play_avg
+    name: 集均播放量
+    definition: 统计周期内该剧有效播放次数除以被播放的分集数，衡量单集吸引力
+    formula: sum(valid_play_cnt) / nullIf(uniqExact(episode_no), 0)
+    unit: cnt
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, is_pay_node]
+    source_table: ads_content_episode_daily
+    synonyms: [集均播放量, 单集播放量, 集均播放, avg plays per episode]
+    sql: |
+      SELECT dt, drama_id, sum(valid_play_cnt) / nullIf(uniqExact(episode_no), 0) AS value
+      FROM ads_content_episode_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 10000000]}
+
+  - metric_id: content_binge_rate
+    name: 追剧率
+    definition: 7日内观看同一部剧≥3集的用户数占观看该剧≥1集用户数的比例
+    formula: sum(binge_uv) / nullIf(sum(view_uv), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier]
+    source_table: ads_content_drama_daily
+    synonyms: [追剧率, 连看率, 追更率, binge rate]
+    sql: |
+      SELECT dt, drama_id, sum(binge_uv) / nullIf(sum(view_uv), 0) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: content_pay_node_cvr
+    name: 付费卡点转化率
+    definition: 到达付费卡点集的用户中完成付费解锁的比例
+    formula: sum(pay_unlock_uv) / nullIf(sum(reach_pay_node_uv), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre]
+    source_table: ads_content_funnel_daily
+    synonyms: [付费卡点转化率, 卡点转化, 卡点付费率, pay node cvr]
+    sql: |
+      SELECT dt, drama_id, sum(pay_unlock_uv) / nullIf(sum(reach_pay_node_uv), 0) AS value
+      FROM ads_content_funnel_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: content_hit_rate
+    name: 爆款率
+    definition: 累计播放量进入全站前10%的剧集数占当日有播放剧集数的比例
+    formula: uniqExactIf(drama_id, is_hit = 1) / nullIf(uniqExact(drama_id), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [genre]
+    source_table: ads_content_drama_daily
+    synonyms: [爆款率, 爆款占比, hit rate]
+    sql: |
+      SELECT dt,
+             uniqExactIf(drama_id, is_hit = 1) / nullIf(uniqExact(drama_id), 0) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 10, value_range: [0, 1]}
+
+  - metric_id: content_skip_rate
+    name: 拖动跳过率
+    definition: 拖动进度条跳过剧情的次数占有效播放次数的比例
+    formula: sum(skip_cnt) / nullIf(sum(valid_play_cnt), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, device_type]
+    source_table: ads_content_drama_daily
+    synonyms: [拖动跳过率, 快进率, 跳过率, skip rate]
+    sql: |
+      SELECT dt, drama_id, sum(skip_cnt) / nullIf(sum(valid_play_cnt), 0) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: content_comment_rate
+    name: 评论互动率
+    definition: 评论次数占播放用户数的比例，衡量内容讨论热度
+    formula: sum(comment_cnt) / nullIf(sum(play_uv), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id]
+    source_table: ads_content_drama_daily
+    synonyms: [评论互动率, 评论率, 互动率, comment rate]
+    sql: |
+      SELECT dt, drama_id, sum(comment_cnt) / nullIf(sum(play_uv), 0) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 5]}
+
+  - metric_id: content_share_rate
+    name: 分享率
+    definition: 分享次数占播放用户数的比例，衡量内容自传播能力
+    formula: sum(share_cnt) / nullIf(sum(play_uv), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier]
+    source_table: ads_content_drama_daily
+    synonyms: [分享率, 传播率, share rate]
+    sql: |
+      SELECT dt, drama_id, sum(share_cnt) / nullIf(sum(play_uv), 0) AS value
+      FROM ads_content_drama_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 100, value_range: [0, 5]}

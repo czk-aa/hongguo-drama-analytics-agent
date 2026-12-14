@@ -1,0 +1,56 @@
+# 运营与供给域指标字典（3 个）
+# 说明：本域指标用于解释"大盘波动是不是我们自己的动作造成的"，是异常归因的必备对照组
+
+domain: ops
+owner: ops-analytics
+metrics:
+  - metric_id: ops_new_drama_cnt
+    name: 上新剧集数
+    definition: 统计周期内首次上架的剧集数量
+    formula: sum(new_drama_cnt)
+    unit: cnt
+    additivity: additive
+    grain: [dt]
+    dimensions: [action_type]
+    source_table: ads_ops_daily
+    synonyms: [上新剧集数, 上新量, 新剧数量, new drama count]
+    sql: |
+      SELECT dt, sum(new_drama_cnt) AS value
+      FROM ads_ops_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 1, value_range: [0, 10000]}
+
+  - metric_id: ops_push_arrive_rate
+    name: 推送到达率
+    definition: 推送成功到达设备的次数占下发次数的比例
+    formula: sum(push_arrive_cnt) / nullIf(sum(push_sent_cnt), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [action_type]
+    source_table: ads_ops_daily
+    synonyms: [推送到达率, 到达率, 推送成功率, push arrival rate]
+    sql: |
+      SELECT dt, sum(push_arrive_cnt) / nullIf(sum(push_sent_cnt), 0) AS value
+      FROM ads_ops_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: ops_activity_participation_uv
+    name: 活动参与用户数
+    definition: 统计周期内参与运营活动的去重用户数，日粒度口径
+    formula: uniqExact(user_id) 参与活动
+    unit: cnt
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [action_type, drama_id]
+    source_table: ads_ops_daily
+    synonyms: [活动参与用户数, 活动参与人数, 活动UV, activity participants]
+    sql: |
+      SELECT dt, sum(activity_participate_uv) AS value
+      FROM ads_ops_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 10, value_range: [0, 100000000]}

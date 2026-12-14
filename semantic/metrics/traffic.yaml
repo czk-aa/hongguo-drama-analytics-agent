@@ -1,0 +1,133 @@
+# 投放域指标字典（7 个）
+# 口径边界：revenue_cny 为"归因到该渠道"的收入，归因窗口为点击后 7 日（M2 生成器按此口径产出）
+# ads_payback_days 额外使用占位符 {window_days}，由查询上下文传入观察窗口
+
+domain: traffic
+owner: growth-analytics
+metrics:
+  - metric_id: ads_spend
+    name: 投放消耗
+    definition: 统计周期内各渠道投放的实际消耗金额
+    formula: sum(spend_cny)
+    unit: cny
+    additivity: additive
+    grain: [dt, channel_id, campaign_id]
+    dimensions: [channel_id, campaign_id]
+    source_table: ads_traffic_daily
+    synonyms: [投放消耗, 消耗, 花费, 投放花费, spend]
+    sql: |
+      SELECT dt, sum(spend_cny) AS value
+      FROM ads_traffic_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 1, value_range: [0, 100000000]}
+
+  - metric_id: ads_roi
+    name: 投放ROI
+    definition: 归因收入除以投放消耗，衡量投放的直接回本效率
+    formula: sum(revenue_cny) / nullIf(sum(spend_cny), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, channel_id, campaign_id]
+    dimensions: [channel_id, campaign_id]
+    source_table: ads_traffic_daily
+    synonyms: [ROI, 投放ROI, 投产比, 回本率, return on investment]
+    sql: |
+      SELECT dt, channel_id, sum(revenue_cny) / nullIf(sum(spend_cny), 0) AS value
+      FROM ads_traffic_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, channel_id
+    sanity: {min_sample: 100, value_range: [0, 100]}
+
+  - metric_id: ads_cac
+    name: 获客成本
+    definition: 投放消耗除以新增付费用户数
+    formula: sum(spend_cny) / nullIf(sum(new_pay_user_cnt), 0)
+    unit: cny
+    additivity: non_additive
+    grain: [dt, channel_id, campaign_id]
+    dimensions: [channel_id, campaign_id]
+    source_table: ads_traffic_daily
+    synonyms: [CAC, 获客成本, 付费获客成本, customer acquisition cost]
+    sql: |
+      SELECT dt, channel_id, sum(spend_cny) / nullIf(sum(new_pay_user_cnt), 0) AS value
+      FROM ads_traffic_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, channel_id
+    sanity: {min_sample: 30, value_range: [0, 100000]}
+
+  - metric_id: ads_payback_days
+    name: 回本周期
+    definition: 按观察窗口内日均收入推算，累计收入追平获客成本所需天数
+    formula: sum(spend_cny) / nullIf(sum(revenue_cny) / {window_days}, 0)
+    unit: days
+    additivity: non_additive
+    grain: [dt, channel_id, campaign_id]
+    dimensions: [channel_id, campaign_id]
+    source_table: ads_traffic_daily
+    synonyms: [回本周期, 回本天数, 回收周期, payback period]
+    sql: |
+      SELECT dt,
+             channel_id,
+             round(sum(spend_cny) / nullIf(sum(revenue_cny) / {window_days}, 0), 1) AS value
+      FROM ads_traffic_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, channel_id
+    sanity: {min_sample: 100, value_range: [0, 3650]}
+
+  - metric_id: ads_ecpm
+    name: eCPM
+    definition: 每千次广告曝光带来的广告收入
+    formula: sum(ad_revenue_cny) / nullIf(sum(exposure_cnt), 0) * 1000
+    unit: cny
+    additivity: non_additive
+    grain: [dt, channel_id, campaign_id]
+    dimensions: [channel_id, campaign_id]
+    source_table: ads_traffic_daily
+    synonyms: [eCPM, 千次曝光收入, 千次展示收益, ecpm 单价]
+    sql: |
+      SELECT dt,
+             channel_id,
+             sum(ad_revenue_cny) / nullIf(sum(exposure_cnt), 0) * 1000 AS value
+      FROM ads_traffic_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, channel_id
+    sanity: {min_sample: 100, value_range: [0, 10000]}
+
+  - metric_id: ads_ctr
+    name: 广告点击率
+    definition: 广告点击次数占广告曝光次数的比例
+    formula: sum(click_cnt) / nullIf(sum(exposure_cnt), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, channel_id, campaign_id]
+    dimensions: [channel_id, campaign_id]
+    source_table: ads_traffic_daily
+    synonyms: [CTR, 点击率, 广告点击率, click through rate]
+    sql: |
+      SELECT dt,
+             channel_id,
+             sum(click_cnt) / nullIf(sum(exposure_cnt), 0) AS value
+      FROM ads_traffic_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, channel_id
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: ads_new_pay_cvr
+    name: 新客付费转化率
+    definition: 渠道带来的新增付费用户数占该渠道新增用户数的比例
+    formula: sum(new_pay_user_cnt) / nullIf(sum(new_user_cnt), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, channel_id, campaign_id]
+    dimensions: [channel_id, campaign_id]
+    source_table: ads_traffic_daily
+    synonyms: [新客付费转化率, 拉新付费率, 新增付费转化, new payer conversion]
+    sql: |
+      SELECT dt,
+             channel_id,
+             sum(new_pay_user_cnt) / nullIf(sum(new_user_cnt), 0) AS value
+      FROM ads_traffic_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, channel_id
+    sanity: {min_sample: 100, value_range: [0, 1]}

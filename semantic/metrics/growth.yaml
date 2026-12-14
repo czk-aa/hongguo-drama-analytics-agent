@@ -1,0 +1,178 @@
+# 增长域指标字典（10 个）
+# 注意：留存类指标的分母是"同期群人数"，必须按 cohort 聚合后再算比值，禁止对 retention_rate 直接平均
+
+domain: growth
+owner: growth-analytics
+metrics:
+  - metric_id: growth_dau
+    name: 日活跃用户数
+    definition: 当日产生至少1次有效播放的去重用户数
+    formula: uniqExact(user_id) WHERE play_duration >= 3
+    unit: cnt
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id, city_tier, device_type]
+    source_table: ads_growth_daily
+    synonyms: [日活, 日活跃用户数, DAU, daily active users]
+    sql: |
+      SELECT dt, sum(dau) AS value
+      FROM ads_growth_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 1, value_range: [0, 100000000]}
+
+  - metric_id: growth_mau
+    name: 月活跃用户数
+    definition: 截至当日的近30日滚动去重活跃用户数
+    formula: uniqExact(user_id) WHERE 近30日有有效播放
+    unit: cnt
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id, city_tier, device_type]
+    source_table: ads_growth_daily
+    synonyms: [月活, 月活跃用户数, MAU, monthly active users]
+    sql: |
+      SELECT dt, max(mau) AS value
+      FROM ads_growth_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 1, value_range: [0, 100000000]}
+
+  - metric_id: growth_new_user_cnt
+    name: 新增用户数
+    definition: 当日首次注册并产生有效播放的用户数
+    formula: sum(new_user_cnt)
+    unit: cnt
+    additivity: additive
+    grain: [dt]
+    dimensions: [channel_id, city_tier, device_type]
+    source_table: ads_growth_daily
+    synonyms: [新增用户数, 新增用户, 拉新数, new users]
+    sql: |
+      SELECT dt, sum(new_user_cnt) AS value
+      FROM ads_growth_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 1, value_range: [0, 10000000]}
+
+  - metric_id: growth_retention_d1
+    name: 次日留存率
+    definition: 某日新增用户中次日仍有有效播放的用户占比
+    formula: sum(retained_uv) / nullIf(sum(cohort_uv), 0) WHERE day_n = 1
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id]
+    source_table: ads_growth_retention_daily
+    synonyms: [次日留存, 次日留存率, 次留, D1 retention]
+    sql: |
+      SELECT dt, sum(retained_uv) / nullIf(sum(cohort_uv), 0) AS value
+      FROM ads_growth_retention_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+        AND cohort_type = 'new' AND day_n = 1
+      GROUP BY dt
+    sanity: {min_sample: 30, value_range: [0, 1]}
+
+  - metric_id: growth_retention_d7
+    name: 7日留存率
+    definition: 某日新增用户中第7日仍有有效播放的用户占比
+    formula: sum(retained_uv) / nullIf(sum(cohort_uv), 0) WHERE day_n = 7
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id]
+    source_table: ads_growth_retention_daily
+    synonyms: [7日留存, 7日留存率, 周留存, D7 retention]
+    sql: |
+      SELECT dt, sum(retained_uv) / nullIf(sum(cohort_uv), 0) AS value
+      FROM ads_growth_retention_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+        AND cohort_type = 'new' AND day_n = 7
+      GROUP BY dt
+    sanity: {min_sample: 30, value_range: [0, 1]}
+
+  - metric_id: growth_retention_d30
+    name: 30日留存率
+    definition: 某日新增用户中第30日仍有有效播放的用户占比
+    formula: sum(retained_uv) / nullIf(sum(cohort_uv), 0) WHERE day_n = 30
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id]
+    source_table: ads_growth_retention_daily
+    synonyms: [30日留存, 30日留存率, 月留存, D30 retention]
+    sql: |
+      SELECT dt, sum(retained_uv) / nullIf(sum(cohort_uv), 0) AS value
+      FROM ads_growth_retention_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+        AND cohort_type = 'new' AND day_n = 30
+      GROUP BY dt
+    sanity: {min_sample: 30, value_range: [0, 1]}
+
+  - metric_id: growth_k_factor
+    name: 裂变系数
+    definition: 分享带来的新增用户数除以分享次数，大于1表示可自增长
+    formula: sum(share_new_user_cnt) / nullIf(sum(share_cnt), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id, city_tier]
+    source_table: ads_growth_daily
+    synonyms: [裂变系数, K因子, K值, 病毒系数, k factor]
+    sql: |
+      SELECT dt, sum(share_new_user_cnt) / nullIf(sum(share_cnt), 0) AS value
+      FROM ads_growth_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 5]}
+
+  - metric_id: growth_stickiness
+    name: 活跃度
+    definition: 统计周期内日均DAU占MAU的比例，衡量用户使用粘性
+    formula: sum(dau) / nullIf(max(mau), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id, city_tier]
+    source_table: ads_growth_daily
+    synonyms: [活跃度, 粘性, 用户粘性, DAU/MAU, stickiness]
+    sql: |
+      SELECT dt, sum(dau) / nullIf(max(mau), 0) AS value
+      FROM ads_growth_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 7, value_range: [0, 1]}
+
+  - metric_id: growth_avg_session_dur
+    name: 人均单次使用时长
+    definition: 会话总时长除以会话次数，单位为秒
+    formula: sum(total_session_sec) / nullIf(sum(session_cnt), 0)
+    unit: sec
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id, device_type]
+    source_table: ads_growth_daily
+    synonyms: [人均单次使用时长, 单次会话时长, 时长, avg session duration]
+    sql: |
+      SELECT dt, sum(total_session_sec) / nullIf(sum(session_cnt), 0) AS value
+      FROM ads_growth_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 7200]}
+
+  - metric_id: growth_session_per_user
+    name: 人均会话次数
+    definition: 会话总次数除以DAU，衡量用户回访频次
+    formula: sum(session_cnt) / nullIf(sum(dau), 0)
+    unit: times
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id, device_type]
+    source_table: ads_growth_daily
+    synonyms: [人均会话次数, 人均启动次数, 回访频次, sessions per user]
+    sql: |
+      SELECT dt, sum(session_cnt) / nullIf(sum(dau), 0) AS value
+      FROM ads_growth_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 100]}

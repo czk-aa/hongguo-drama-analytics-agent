@@ -1,0 +1,5 @@
+# 开发期依赖（M0-M2 只需要这些；Spark / LangGraph 等在对应里程碑追加）
+pyyaml>=6.0
+pytest>=8.0
+pytest-cov>=5.0
+ruff>=0.6

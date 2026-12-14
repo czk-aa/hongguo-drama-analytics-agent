@@ -1,0 +1,181 @@
+# 变现域指标字典（10 个）
+# 口径边界：revenue_cny 为"未扣退款"的毛收入；涉及净收入的问题需先说明口径，避免与财务口径打架
+
+domain: monetization
+owner: monetization-analytics
+metrics:
+  - metric_id: mon_revenue
+    name: 总收入
+    definition: 统计周期内的付费收入与广告收入之和，未扣除退款
+    formula: sum(revenue_cny)
+    unit: cny
+    additivity: additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier, pay_type]
+    source_table: ads_monetization_daily
+    synonyms: [总收入, 收入, 营收, 流水, revenue]
+    sql: |
+      SELECT dt, drama_id, sum(revenue_cny) AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 1, value_range: [0, 100000000000]}
+
+  - metric_id: mon_arpu
+    name: ARPU
+    definition: 统计周期内总收入除以活跃用户数
+    formula: sum(revenue_cny) / nullIf(sum(active_uv), 0)
+    unit: cny
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [channel_id, city_tier]
+    source_table: ads_monetization_daily
+    synonyms: [ARPU, 每用户平均收入, 人均收入, average revenue per user]
+    sql: |
+      SELECT dt, sum(revenue_cny) / nullIf(sum(active_uv), 0) AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 1000]}
+
+  - metric_id: mon_arppu
+    name: ARPPU
+    definition: 统计周期内总收入除以付费用户数
+    formula: sum(revenue_cny) / nullIf(sum(pay_user_cnt), 0)
+    unit: cny
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [channel_id, pay_type]
+    source_table: ads_monetization_daily
+    synonyms: [ARPPU, 每付费用户平均收入, 付费用户ARPU, average revenue per paying user]
+    sql: |
+      SELECT dt, sum(revenue_cny) / nullIf(sum(pay_user_cnt), 0) AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 30, value_range: [0, 100000]}
+
+  - metric_id: mon_pay_rate
+    name: 付费率
+    definition: 统计周期内付费用户数占活跃用户数的比例
+    formula: sum(pay_user_cnt) / nullIf(sum(active_uv), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier]
+    source_table: ads_monetization_daily
+    synonyms: [付费率, 付费转化率, 付费用户占比, pay rate]
+    sql: |
+      SELECT dt, sum(pay_user_cnt) / nullIf(sum(active_uv), 0) AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: mon_rpm
+    name: RPM
+    definition: 每千次有效播放带来的广告收入
+    formula: sum(ad_revenue_cny) / nullIf(sum(valid_play_cnt), 0) * 1000
+    unit: cny
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id, city_tier]
+    source_table: ads_monetization_daily
+    synonyms: [RPM, 千次播放收入, 千播收入, revenue per mille]
+    sql: |
+      SELECT dt,
+             sum(ad_revenue_cny) / nullIf(sum(valid_play_cnt), 0) * 1000 AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 10000]}
+
+  - metric_id: mon_ltv_90
+    name: 90日LTV
+    definition: 以当前ARPU与全量同期群留存率累加估算的单用户90日生命周期价值
+    formula: sum(arpu_avg * retention_rate) WHERE day_n BETWEEN 0 AND 90
+    unit: cny
+    additivity: non_additive
+    grain: [dt]
+    dimensions: []
+    source_table: ads_monetization_daily
+    synonyms: [LTV, 用户生命周期价值, 90日LTV, lifetime value]
+    sql: |
+      WITH arpu AS (
+          SELECT sum(revenue_cny) / nullIf(sum(active_uv), 0) AS arpu_avg
+          FROM ads_monetization_daily
+          WHERE dt BETWEEN {start_date} AND {end_date}
+      )
+      SELECT round(a.arpu_avg * sum(r.retention_rate), 4) AS value
+      FROM ads_growth_retention_daily AS r
+      CROSS JOIN arpu AS a
+      WHERE r.cohort_type = 'all' AND r.day_n BETWEEN 0 AND 90
+    sanity: {min_sample: 90, value_range: [0, 100000]}
+
+  - metric_id: mon_unlock_ep_avg
+    name: 人均解锁集数
+    definition: 解锁集次数除以付费用户数，衡量单用户付费深度
+    formula: sum(unlock_ep_cnt) / nullIf(sum(pay_user_cnt), 0)
+    unit: times
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, pay_type]
+    source_table: ads_monetization_daily
+    synonyms: [人均解锁集数, 解锁深度, 付费深度, unlock per payer]
+    sql: |
+      SELECT dt, sum(unlock_ep_cnt) / nullIf(sum(pay_user_cnt), 0) AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 30, value_range: [0, 200]}
+
+  - metric_id: mon_member_cvr
+    name: 会员开通转化率
+    definition: 会员开通数占会员权益曝光用户数的比例
+    formula: sum(member_open_cnt) / nullIf(sum(member_expose_uv), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id, city_tier]
+    source_table: ads_monetization_daily
+    synonyms: [会员转化率, 会员开通率, 开通转化率, member conversion rate]
+    sql: |
+      SELECT dt, sum(member_open_cnt) / nullIf(sum(member_expose_uv), 0) AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: mon_refund_rate
+    name: 退款率
+    definition: 退款金额占总收入（毛收入）的比例
+    formula: sum(refund_cny) / nullIf(sum(revenue_cny), 0)
+    unit: ratio
+    additivity: non_additive
+    grain: [dt]
+    dimensions: [channel_id, pay_type]
+    source_table: ads_monetization_daily
+    synonyms: [退款率, 退款占比, refund rate]
+    sql: |
+      SELECT dt, sum(refund_cny) / nullIf(sum(revenue_cny), 0) AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt
+    sanity: {min_sample: 100, value_range: [0, 1]}
+
+  - metric_id: mon_pay_node_price
+    name: 卡点客单价
+    definition: 付费卡点产生的收入除以卡点订单数
+    formula: sum(pay_node_amount_cny) / nullIf(sum(pay_node_order_cnt), 0)
+    unit: cny
+    additivity: non_additive
+    grain: [dt, drama_id]
+    dimensions: [genre, channel_id]
+    source_table: ads_monetization_daily
+    synonyms: [卡点客单价, 卡点单价, 付费卡点ARPU, pay node price]
+    sql: |
+      SELECT dt, drama_id, sum(pay_node_amount_cny) / nullIf(sum(pay_node_order_cnt), 0) AS value
+      FROM ads_monetization_daily
+      WHERE dt BETWEEN {start_date} AND {end_date}
+      GROUP BY dt, drama_id
+    sanity: {min_sample: 30, value_range: [0, 10000]}

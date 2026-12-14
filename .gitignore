@@ -1,0 +1,40 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# 环境变量（含密码，禁止入库）
+.env
+.env.local
+
+# 数据与中间产物
+data/
+output/
+logs/
+*.log
+spark-warehouse/
+metastore_db/
+derby.log
+
+# dbt
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+
+# 前端
+node_modules/
+.next/
+out/
+
+# 系统
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
