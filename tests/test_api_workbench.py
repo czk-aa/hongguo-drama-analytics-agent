@@ -84,6 +84,19 @@ def test_ask_refusal_is_streamed_not_fabricated(client: TestClient) -> None:
     assert not done["rows"]
 
 
+def test_ask_anomaly_route_returns_signals_field(client: TestClient) -> None:
+    # 7 天小湖不够 14 天历史，检测必然为空，但要保证契约字段存在且回答不拒答
+    resp = client.post("/api/ask", json={"question": "为什么最近7天付费率下降了"})
+    events = _events(resp.text)
+    stages = [data.get("node") for event, data in events if event == "stage"]
+    assert "anomaly" in stages
+    done = [data for event, data in events if event == "done"][-1]
+    assert done["route"] == "anomaly"
+    assert done["anomalies"] == []
+    assert "异常" in done["answer"] and "口径" in done["answer"]
+    assert not done["rows"]
+
+
 @pytest.mark.parametrize("payload", [{"question": "   "}, {"question": "问" * 501}])
 def test_ask_rejects_bad_input(client: TestClient, payload: dict[str, str]) -> None:
     assert client.post("/api/ask", json=payload).status_code == 400

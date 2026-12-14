@@ -205,6 +205,7 @@ const EXAMPLES = [
   '找出最近7天播放量最高的5部剧',
   '最近7天各渠道的日活',
   '完播率的统计口径是什么',
+  '最近7天哪些指标出现了异常',
   '预测下周的日活'
 ];
 
@@ -213,6 +214,8 @@ const STAGE_LABELS = {
   semantic: '指标取数',
   nl2sql: '临时取数',
   rag: '口径检索',
+  predict: '爆款预测',
+  anomaly: '异常归因',
   unsupported: '能力边界',
   chart: '图表',
   critic: '自检',
@@ -223,6 +226,8 @@ const ROUTE_LABELS = {
   metric: '指标查询',
   nl2sql: '临时取数',
   rag: '口径问答',
+  predict: '爆款预测',
+  anomaly: '异常归因',
   unsupported: '拒答'
 };
 

@@ -8,7 +8,8 @@
 from __future__ import annotations
 
 import uuid
-from datetime import date
+from dataclasses import asdict
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -23,13 +24,25 @@ from agent.router import route as route_question
 from agent.slots import Period, extract_slots
 from agent.sqlguard import check as guard_sql
 from agent.state import AgentState
+from anomaly.attribute import attribute as attribute_dimension
+from anomaly.attribute import pick_dimension
+from anomaly.detect import scan as scan_anomalies
 from semantic.cli import _connect
 from semantic.format import DIM_LABELS, fmt_value
 from semantic.renderer import Metric, load_metrics
 
 REFUSAL_TEXT = (
-    "这个问题当前版本不回答。已上线能力：42 个核心指标查询、口径问答、临时取数。"
-    "预测与异常归因规划在 M4，我不会为了凑答案编一个数。"
+    "这个问题当前版本不回答。已上线能力：42 个核心指标查询、口径问答、临时取数、"
+    "爆款预测、异常归因。指标预测规划在后续版本，我不会为了凑答案编一个数。"
+)
+
+DEFAULT_ANOMALY_METRICS = (
+    "content_play_cnt",
+    "content_finish_rate",
+    "growth_dau",
+    "growth_new_user_cnt",
+    "mon_revenue",
+    "mon_pay_rate",
 )
 
 
@@ -78,6 +91,7 @@ class AnalysisAgent:
         builder.add_node("nl2sql", self._node_nl2sql)
         builder.add_node("rag", self._node_rag)
         builder.add_node("predict", self._node_predict)
+        builder.add_node("anomaly", self._node_anomaly)
         builder.add_node("unsupported", self._node_unsupported)
         builder.add_node("chart", self._node_chart)
         builder.add_node("critic", self._node_critic)
@@ -92,10 +106,11 @@ class AnalysisAgent:
                 "nl2sql": "nl2sql",
                 "rag": "rag",
                 "predict": "predict",
+                "anomaly": "anomaly",
                 "unsupported": "unsupported",
             },
         )
-        for node in ("semantic", "nl2sql", "rag", "predict", "unsupported"):
+        for node in ("semantic", "nl2sql", "rag", "predict", "anomaly", "unsupported"):
             builder.add_edge(node, "chart")
         builder.add_edge("chart", "critic")
         builder.add_edge("critic", "answer")
@@ -118,7 +133,7 @@ class AnalysisAgent:
             "guard": {},
             "confidence": 0.2,
         }
-        if metric is not None and decision.route in {"metric", "rag"}:
+        if metric is not None and decision.route in {"metric", "rag", "anomaly"}:
             update["metric_id"] = metric.metric_id
             update["metric_name"] = metric.name
             update["confidence"] = 0.9 if decision.ambiguity else 0.97
@@ -390,6 +405,62 @@ class AnalysisAgent:
             "prediction": prediction,
         }
 
+    def _node_anomaly(self, state: AgentState) -> dict[str, Any]:
+        """异常检测 + 维度归因：只用确定性方法，不给因果结论。"""
+        slots = state["slots"]
+        end = str(slots["end"])
+        window_start = str(slots["start"])
+        # 检测需要历史，向前多取 30 天；只报告用户问的区间内的异常
+        scan_start = (date.fromisoformat(end) - timedelta(days=29)).isoformat()
+        metric_ids = (
+            [state["metric_id"]] if state.get("metric_id") else list(DEFAULT_ANOMALY_METRICS)
+        )
+
+        try:
+            found = scan_anomalies(self.con, self.metrics, metric_ids, scan_start, end, days=30)
+        except Exception as exc:
+            return {
+                "route": "anomaly",
+                "confidence": 0.2,
+                "anomalies": [],
+                "rows": [],
+                "columns": [],
+                "answer": f"异常检测执行失败（{type(exc).__name__}），本次不给结论。",
+                "errors": [f"{type(exc).__name__}: {exc}"],
+            }
+
+        in_window = [item for item in found if window_start <= item.dt <= end]
+        details: list[dict[str, Any]] = []
+        for anomaly in in_window[:3]:
+            metric = self.metrics[anomaly.metric_id]
+            dim = pick_dimension(metric)
+            attribution = None
+            if dim:
+                attribution = attribute_dimension(
+                    self.con,
+                    metric,
+                    dim,
+                    anomaly.dt,
+                    anomaly.baseline_dt,
+                    days=30,
+                    top_n=3,
+                )
+            details.append(
+                {
+                    "anomaly": asdict(anomaly),
+                    "unit": metric.unit,
+                    "attribution": asdict(attribution) if attribution else None,
+                }
+            )
+
+        return {
+            "route": "anomaly",
+            "confidence": 0.8 if details else 0.6,
+            "anomalies": details,
+            "rows": [],
+            "columns": [],
+        }
+
     def _node_unsupported(self, state: AgentState) -> dict[str, Any]:
         if state.get("answer"):
             return {}
@@ -397,7 +468,7 @@ class AnalysisAgent:
 
     def _node_chart(self, state: AgentState) -> dict[str, Any]:
         rows = state.get("series") or state.get("rows") or []
-        if state.get("route") in {"rag"} or not rows:
+        if state.get("route") in {"rag", "anomaly"} or not rows:
             return {"chart": {"chart_type": "none", "spec": {}, "reason": "无需图表"}}
 
         if state.get("route") == "predict":
@@ -436,6 +507,9 @@ class AnalysisAgent:
         }
 
     def _node_critic(self, state: AgentState) -> dict[str, Any]:
+        if state.get("route") == "anomaly":
+            # 归因结论由检测/拆解保证，不套指标数值自检
+            return {"critic": review(None, []).to_dict()}
         metric = self.metrics.get(state.get("metric_id", ""))
         slots = state.get("slots") or {}
         report = review(
@@ -448,11 +522,18 @@ class AnalysisAgent:
         return {"critic": report.to_dict()}
 
     def _node_answer(self, state: AgentState) -> dict[str, Any]:
-        if state.get("answer") and state.get("route") in {"rag", "unsupported", "predict"}:
+        if state.get("answer") and state.get("route") in {
+            "rag",
+            "unsupported",
+            "predict",
+            "anomaly",
+        }:
             return {"answer": state["answer"]}
 
         if state.get("route") == "predict":
             return {"answer": self._compose_prediction(state)}
+        if state.get("route") == "anomaly":
+            return {"answer": self._compose_anomaly(state)}
 
         metric = self.metrics.get(state.get("metric_id", ""))
         if metric is None:
@@ -461,6 +542,44 @@ class AnalysisAgent:
         return {"answer": self._compose_metric(state, metric)}
 
     # ---------------- 答案拼装 ----------------
+    def _compose_anomaly(self, state: AgentState) -> str:
+        slots = state.get("slots") or {}
+        items = list(state.get("anomalies") or [])
+        lines = [f"【结论】{slots.get('start')} ~ {slots.get('end')} 异常扫描：{len(items)} 条信号"]
+        if not items:
+            lines[0] = (
+                f"【结论】{slots.get('start')} ~ {slots.get('end')} 未发现超过阈值的异常"
+                "（日环比跌幅 >20% 或周内基线偏离 >3.5×MAD）"
+            )
+        for item in items[:2]:
+            anomaly = item["anomaly"]
+            unit = item["unit"]
+            lines.append(
+                f"- {anomaly['dt']} {anomaly['metric_name']} "
+                f"{fmt_value(anomaly['value'], unit)}，{anomaly['change_pct']:+.1%}"
+                f"（{anomaly['method']}）"
+            )
+            attribution = item.get("attribution")
+            if not attribution or not attribution.get("rows"):
+                continue
+            share_rows = []
+            for row in attribution["rows"][:3]:
+                share = (
+                    f"，贡献 {row['contribution']:.0%}" if row["contribution"] is not None else ""
+                )
+                share_rows.append(
+                    f"{DIM_LABELS.get(attribution['dim'], attribution['dim'])}="
+                    f"{row['dim_value']}（{fmt_value(row['delta'], unit)}{share}）"
+                )
+            lines.append(
+                "  归因：" + "；".join(share_rows) + f"（对比 {attribution['baseline_dt']}）"
+            )
+        lines.append(
+            "【口径】规则=日环比跌幅>20%；统计=同星期中位数基线偏离>3.5×MAD；归因基线取上周同日"
+        )
+        lines.append("【提示】贡献度是拆解不是因果，判断原因还需结合投放/运营动作核对")
+        return "\n".join(lines)
+
     def _compose_prediction(self, state: AgentState) -> str:
         rows = list(state.get("rows") or [])
         pred = state.get("prediction") or {}

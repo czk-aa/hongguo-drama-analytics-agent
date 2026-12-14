@@ -81,6 +81,15 @@ def test_forecast_is_refused_without_fabricating(agent: AnalysisAgent) -> None:
     assert not state.get("rows")
 
 
+def test_anomaly_question_is_answered(agent: AnalysisAgent) -> None:
+    state = agent.ask("为什么昨天付费率跌了")
+    assert state["route"] == "anomaly"
+    assert state["metric_id"] == "mon_pay_rate"
+    assert "异常" in state["answer"]
+    assert "口径" in state["answer"]
+    assert state["critic"]["passed"] is True
+
+
 def test_nl2sql_with_fake_llm(e2e_lake: Path) -> None:
     llm = FakeLLM(replies=[GOOD_SQL])
     instance = AnalysisAgent(lake=e2e_lake, today=TODAY, llm=llm)

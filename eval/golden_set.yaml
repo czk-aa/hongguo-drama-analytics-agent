@@ -279,9 +279,10 @@ cases:
     category: 拒答
   - id: g040
     question: 为什么最近7天付费率下降了
-    route: unsupported
-    expect_keywords: [不回答]
-    category: 拒答
+    route: anomaly
+    metric_id: mon_pay_rate
+    expect_keywords: [异常]
+    category: 异常归因
   - id: g041
     question: 明天天气怎么样
     route: unsupported
@@ -289,9 +290,10 @@ cases:
     category: 拒答
   - id: g042
     question: 最近7天日活的异常波动在哪里
-    route: unsupported
-    expect_keywords: [不回答]
-    category: 拒答
+    route: anomaly
+    metric_id: growth_dau
+    expect_keywords: [异常]
+    category: 异常归因
   - id: g043
     question: 预测下个月的投放ROI
     route: unsupported

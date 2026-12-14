@@ -33,6 +33,7 @@ class AgentState(TypedDict, total=False):
     attempts: int
     per_day_mean: bool
     prediction: dict[str, Any]
+    anomalies: list[dict[str, Any]]
     guard: dict[str, Any]
 
     # 输出

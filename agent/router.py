@@ -5,6 +5,7 @@
     nl2sql       临时取数 —— 字典覆盖不到的明细/自定义组合，才允许生成 SQL
     rag          口径问答 —— 问"怎么算/什么意思"，答案来自指标字典而非模型记忆
     predict      爆款预测 —— 走已训练的模型给新剧打分，不经过 LLM 生成 SQL
+    anomaly      异常归因 —— 规则+MAD 定位异常，按维度拆贡献，不编因果
     unsupported  能力未上线或问题无法识别 —— 明确拒答，绝不编数
 
 优先级：口径问答 > 异常归因 > 爆款预测 > 指标预测（未上线）> 指标查询 > 临时取数 > 拒答。
@@ -17,7 +18,7 @@ from dataclasses import dataclass, field
 
 from semantic.renderer import Metric
 
-ROUTES = ("metric", "nl2sql", "rag", "predict", "unsupported")
+ROUTES = ("metric", "nl2sql", "rag", "predict", "anomaly", "unsupported")
 
 _KNOWLEDGE_RE = re.compile(
     r"口径|定义|怎么算|如何计算|怎么统计|什么意思|含义|公式|计算方式|统计规则|怎么定义"
@@ -89,8 +90,8 @@ def route(question: str, metrics: dict[str, Metric]) -> RouteDecision:
 
     if _ANOMALY_RE.search(q):
         return RouteDecision(
-            "unsupported",
-            "异常归因能力规划在 M4，当前明确拒答而不是硬给结论",
+            "anomaly",
+            "异常检测与归因：规则+MAD 定位异常点，再按维度拆解贡献",
             tuple(hits),
         )
 
