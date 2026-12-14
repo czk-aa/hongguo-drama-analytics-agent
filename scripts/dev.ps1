@@ -1,8 +1,8 @@
-# Windows 下的 Makefile 替代：pwsh scripts/dev.ps1 <command>
+﻿# Windows 下的 Makefile 替代：pwsh scripts/dev.ps1 <command>
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('up', 'up-core', 'down', 'clean', 'ps', 'health', 'topics', 'gen', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'validate', 'ingest-templates', 'agent', 'web', 'eval', 'predict', 'anomaly', 'test', 'lint', 'ci')]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'validate', 'ingest-templates', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
     [string]$Command,
     [string]$Question
 )
@@ -33,12 +33,27 @@ switch ($Command) {
     }
     'down'    { Invoke-Compose @('down') }
     'clean'   { Invoke-Compose @('down', '-v'); Write-Host '数据卷已删除' }
+    'reset'   {
+        foreach ($path in @('data/lake', 'artifacts', 'reports')) {
+            if (Test-Path $path) { Remove-Item $path -Recurse -Force }
+        }
+        Write-Host '本地数据湖、产物与报告已删除；执行 seed 重建'
+    }
     'ps'      { Invoke-Compose @('ps') }
     'health'  { Invoke-Compose @('ps', '--format', 'table {{.Name}}\t{{.Status}}') }
     'topics'  {
         & docker compose exec kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --list
     }
     'gen'       { & python -m datagen.cli gen --days 30 --users 300000 --dramas 800 --lake data/lake }
+    'seed'      {
+        & python -m datagen.cli gen --days 30 --users 300000 --dramas 800 --lake data/lake
+        if ($LASTEXITCODE -ne 0) { throw '生成失败' }
+        & python -m transform.cli run --lake data/lake
+        if ($LASTEXITCODE -ne 0) { throw '分层加工失败' }
+        & python -m transform.quality_cli gate --lake data/lake
+        if ($LASTEXITCODE -ne 0) { throw '质量门禁失败' }
+        Write-Host '数据已就绪，执行 demo 启动工作台'
+    }
     'rules'     { & python -m datagen.cli rules --lake data/lake }
     'transform' { & python -m transform.cli run --lake data/lake }
     'gate'      { & python -m transform.quality_cli gate --lake data/lake }
@@ -55,12 +70,21 @@ switch ($Command) {
     'predict'   { & python -m predict.cli --lake data/lake --out artifacts/hit_report.json }
     'anomaly'   { & python -m anomaly.cli --lake data/lake }
     'web'       { & python -m api.server --lake data/lake --port 8000 }
+    'demo'      { & python -m api.server --lake data/lake --port 8000 }
+    'report'    { & python -m report.cli --lake data/lake --days 30 --out reports/latest.html }
+    'coverage'  {
+        & python -m pytest tests -q --cov=agent --cov=anomaly --cov=api --cov=dashboards --cov=forecast --cov=report --cov=semantic --cov=eval --cov=transform --cov-report=term --cov-fail-under=70
+    }
     'test'      { & python -m pytest tests -q }
-    'lint'      { & python -m ruff check agent anomaly api dashboards datagen eval ingest predict semantic scripts tests transform; & python -m ruff format --check agent anomaly api dashboards datagen eval ingest predict semantic scripts tests transform }
+    'lint'      { & python -m ruff check .; & python -m ruff format --check . }
     'ci' {
         & python scripts/validate_metrics.py --summary
         if ($LASTEXITCODE -ne 0) { throw '指标字典校验失败' }
-        & python -m pytest tests -q
-        if ($LASTEXITCODE -ne 0) { throw '测试失败' }
+        & python -m ruff check .
+        if ($LASTEXITCODE -ne 0) { throw 'lint 失败' }
+        & python -m ruff format --check .
+        if ($LASTEXITCODE -ne 0) { throw '格式检查失败' }
+        & python -m pytest tests -q --cov=agent --cov=anomaly --cov=api --cov=dashboards --cov=forecast --cov=report --cov=semantic --cov=eval --cov=transform --cov-report=term --cov-fail-under=70
+        if ($LASTEXITCODE -ne 0) { throw '测试或覆盖率未达标' }
     }
 }
