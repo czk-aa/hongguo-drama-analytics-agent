@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate ingest-templates agent web eval predict test lint ci
+.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate ingest-templates agent web eval predict anomaly test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -27,6 +27,7 @@ help:  ## 显示可用命令
 	@echo "web       启动对话工作台 http://127.0.0.1:8000"
 	@echo "eval      跑 Golden Set 评测"
 	@echo "predict   爆款预测（前3天表现 -> 后续一周是否进 Top10%）"
+	@echo "anomaly   异常检测与维度归因"
 	@echo "test      运行测试"
 	@echo "lint      代码风格检查"
 	@echo "ci        validate + lint + test"
@@ -96,11 +97,14 @@ eval:  ## Golden Set 评测（无密钥时临时取数用例自动跳过）
 predict:  ## 爆款预测：交叉验证 + 冷启动外推 + 消融
 	python -m predict.cli --lake data/lake --out artifacts/hit_report.json
 
+anomaly:  ## 异常检测与归因（默认扫核心 6 个指标）
+	python -m anomaly.cli --lake data/lake
+
 test:  ## 运行测试
 	python -m pytest tests -q
 
 lint:  ## 代码风格
-	python -m ruff check agent api dashboards datagen eval ingest predict semantic scripts tests transform
-	python -m ruff format --check agent api dashboards datagen eval ingest predict semantic scripts tests transform
+	python -m ruff check agent anomaly api dashboards datagen eval ingest predict semantic scripts tests transform
+	python -m ruff format --check agent anomaly api dashboards datagen eval ingest predict semantic scripts tests transform
 
 ci: validate lint test  ## 提交前全量校验

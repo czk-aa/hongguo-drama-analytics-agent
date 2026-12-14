@@ -18,6 +18,7 @@ ignore = [
 [tool.ruff.lint.isort]
 known-first-party = [
     "agent",
+    "anomaly",
     "api",
     "dashboards",
     "datagen",
