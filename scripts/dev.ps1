@@ -2,7 +2,7 @@
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('up', 'up-core', 'down', 'clean', 'ps', 'health', 'topics', 'gen', 'rules', 'transform', 'snapshot', 'validate', 'test', 'lint', 'ci')]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'ps', 'health', 'topics', 'gen', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'validate', 'test', 'lint', 'ci')]
     [string]$Command
 )
 
@@ -40,10 +40,13 @@ switch ($Command) {
     'gen'       { & python -m datagen.cli gen --days 30 --users 300000 --dramas 800 --lake data/lake }
     'rules'     { & python -m datagen.cli rules --lake data/lake }
     'transform' { & python -m transform.cli run --lake data/lake }
+    'gate'      { & python -m transform.quality_cli gate --lake data/lake }
+    'lineage'   { & python -m transform.quality_cli lineage --lake data/lake }
+    'metrics'   { & python -m semantic.cli --lake data/lake --date 2026-01-30 --start 2026-01-24 }
     'snapshot'  { & python scripts/metric_snapshot.py --lake data/lake }
     'validate'  { & python scripts/validate_metrics.py --summary }
     'test'      { & python -m pytest tests -q }
-    'lint'      { & python -m ruff check datagen transform scripts tests; & python -m ruff format --check datagen transform scripts tests }
+    'lint'      { & python -m ruff check datagen transform semantic scripts tests; & python -m ruff format --check datagen transform semantic scripts tests }
     'ci' {
         & python scripts/validate_metrics.py --summary
         if ($LASTEXITCODE -ne 0) { throw '指标字典校验失败' }

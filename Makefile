@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean ps health logs topics gen rules transform snapshot validate test lint ci
+.PHONY: help up up-core down clean ps health logs topics gen rules transform gate lineage metrics snapshot validate test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -16,7 +16,10 @@ help:  ## 显示可用命令
 	@echo "topics    列出 Kafka topic"
 	@echo "gen       生成 ODS 基线数据（30天/30万用户）"
 	@echo "rules     校验五条业务规律"
-	@echo "transform 执行 DWD/DWS 分层加工"
+	@echo "transform 执行 DWD/DWS/ADS 分层加工"
+	@echo "gate      数据质量门禁"
+	@echo "lineage   生成表级血缘"
+	@echo "metrics   42 个指标可执行性校验"
 	@echo "snapshot  打印核心指标快照"
 	@echo "validate  校验指标字典"
 	@echo "test      运行测试"
@@ -55,8 +58,17 @@ gen:  ## 生成 ODS 基线数据
 rules:  ## 校验五条业务规律
 	python -m datagen.cli rules --lake data/lake
 
-transform:  ## 执行 DWD/DWS 分层加工
+transform:  ## 执行 DWD/DWS/ADS 分层加工
 	python -m transform.cli run --lake data/lake
+
+gate:  ## 数据质量门禁
+	python -m transform.quality_cli gate --lake data/lake
+
+lineage:  ## 生成表级血缘
+	python -m transform.quality_cli lineage --lake data/lake
+
+metrics:  ## 42 个指标可执行性校验
+	python -m semantic.cli --lake data/lake --date 2026-01-30 --start 2026-01-24
 
 snapshot:  ## 打印核心指标快照
 	python scripts/metric_snapshot.py --lake data/lake
@@ -68,7 +80,7 @@ test:  ## 运行测试
 	python -m pytest tests -q
 
 lint:  ## 代码风格
-	python -m ruff check datagen transform scripts tests
-	python -m ruff format --check datagen transform scripts tests
+	python -m ruff check datagen transform semantic scripts tests
+	python -m ruff format --check datagen transform semantic scripts tests
 
 ci: validate lint test  ## 提交前全量校验

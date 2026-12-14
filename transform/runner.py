@@ -94,6 +94,7 @@ class TransformRunner:
                 # 每个文件执行前刷新视图：同层内后面的任务要能读到前面刚写出的表（如维表）
                 _register_views(con, self.lake, "ods")
                 _register_views(con, self.lake, "dwd")
+                _register_views(con, self.lake, "dws")
                 text = path.read_text(encoding="utf-8")
                 meta = _parse_header(text)
                 body = HEADER.sub("", text).strip().rstrip(";")
@@ -136,4 +137,6 @@ class TransformRunner:
         dwd = self.run_layer("dwd")
         print("DWS 层：")
         dws = self.run_layer("dws")
-        return {"dwd": dwd, "dws": dws}
+        print("ADS 层：")
+        ads = self.run_layer("ads")
+        return {"dwd": dwd, "dws": dws, "ads": ads}

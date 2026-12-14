@@ -106,7 +106,7 @@ metrics:
           FROM ads_monetization_daily
           WHERE dt BETWEEN {start_date} AND {end_date}
       )
-      SELECT round(a.arpu_avg * sum(r.retention_rate), 4) AS value
+      SELECT round(any_value(a.arpu_avg) * sum(r.retention_rate), 4) AS value
       FROM ads_growth_retention_daily AS r
       CROSS JOIN arpu AS a
       WHERE r.cohort_type = 'all' AND r.day_n BETWEEN 0 AND 90

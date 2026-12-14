@@ -16,7 +16,7 @@ from pathlib import Path
 
 import pandas as pd
 
-LAYERS = ("ods", "dwd", "dws")
+LAYERS = ("ods", "dwd", "dws", "ads")
 
 
 class ParquetLake:

@@ -19,7 +19,7 @@ def main(argv: list[str] | None = None) -> int:
 
     p_run = sub.add_parser("run", help="执行分层 SQL")
     p_run.add_argument("--lake", default="data/lake")
-    p_run.add_argument("--layer", choices=["dwd", "dws", "all"], default="all")
+    p_run.add_argument("--layer", choices=["dwd", "dws", "ads", "all"], default="all")
     p_run.set_defaults(func=cmd_run)
 
     args = parser.parse_args(argv)
