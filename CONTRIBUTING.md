@@ -13,14 +13,14 @@
 ## 本地启动
 
 ```powershell
-git clone https://github.com/czk-dot/hongguo-drama-analytics-agent.git
+git clone https://github.com/czk-aa/hongguo-drama-analytics-agent.git
 cd hongguo-drama-analytics-agent
 pwsh scripts/dev.ps1 bootstrap      # 检查依赖 -> 准备数据 -> 自检 -> 启动
 ```
 
 没有 PowerShell 7 时用 `powershell -File scripts/dev.ps1 bootstrap`；想手动分步执行见 [README 快速开始](README.md#快速开始)。
 
-首次没有演示快照时会现场生成数据（约 1–3 分钟）；也可以从 [Releases](https://github.com/czk-dot/hongguo-drama-analytics-agent/releases) 下载 `demo_lake.zip` 放进 `artifacts/`，`bootstrap` 会自动走恢复路径。
+首次没有演示快照时会现场生成数据（约 1–3 分钟）；也可以从 [Releases](https://github.com/czk-aa/hongguo-drama-analytics-agent/releases) 下载 `demo_lake.zip` 放进 `artifacts/`，`bootstrap` 会自动走恢复路径。
 
 ## 常用命令
 
@@ -77,8 +77,8 @@ CI 会在 Ubuntu 与 Windows 上跑字典校验、lint、测试与覆盖率门�
 
 ## 反馈与讨论
 
-- Bug 与功能建议：用 [Issues](https://github.com/czk-dot/hongguo-drama-analytics-agent/issues) 里的模板。
-- 使用问题、方案讨论：到 [Discussions](https://github.com/czk-dot/hongguo-drama-analytics-agent/discussions)。
+- Bug 与功能建议：用 [Issues](https://github.com/czk-aa/hongguo-drama-analytics-agent/issues) 里的模板。
+- 使用问题、方案讨论：到 [Discussions](https://github.com/czk-aa/hongguo-drama-analytics-agent/discussions)。
 - 安全问题：请按 [SECURITY.md](SECURITY.md) 私下报告，不要公开开 Issue。
 
 ## 许可证

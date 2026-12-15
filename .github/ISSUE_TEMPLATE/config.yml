@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: 使用问题与方案讨论
-    url: https://github.com/czk-dot/hongguo-drama-analytics-agent/discussions
+    url: https://github.com/czk-aa/hongguo-drama-analytics-agent/discussions
     about: 不确定是不是 Bug、想聊指标口径或架构取舍，欢迎到 Discussions
   - name: 报告安全问题
-    url: https://github.com/czk-dot/hongguo-drama-analytics-agent/security/advisories/new
+    url: https://github.com/czk-aa/hongguo-drama-analytics-agent/security/advisories/new
     about: 请勿公开开 Issue，使用私密安全公告

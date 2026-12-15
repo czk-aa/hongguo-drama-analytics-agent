@@ -9,7 +9,7 @@
 
 ## 报告安全问题
 
-请不要公开开 Issue。优先使用 GitHub 的 [私密安全公告](https://github.com/czk-dot/hongguo-drama-analytics-agent/security/advisories/new) 提交报告，并尽量包含：
+请不要公开开 Issue。优先使用 GitHub 的 [私密安全公告](https://github.com/czk-aa/hongguo-drama-analytics-agent/security/advisories/new) 提交报告，并尽量包含：
 
 - 受影响的版本与文件/接口
 - 复现步骤或最小 PoC

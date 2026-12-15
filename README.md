@@ -1,6 +1,6 @@
 # 红果短剧数据分析平台 · AI 智能体
 
-[![CI](https://github.com/czk-dot/hongguo-drama-analytics-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/czk-dot/hongguo-drama-analytics-agent/actions/workflows/ci.yml)
+[![CI](https://github.com/czk-aa/hongguo-drama-analytics-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/czk-aa/hongguo-drama-analytics-agent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Tests](https://img.shields.io/badge/tests-282%20passed-brightgreen.svg)](#评测与实测数字)
@@ -76,7 +76,7 @@ flowchart LR
 ## 快速开始
 
 ```powershell
-git clone https://github.com/czk-dot/hongguo-drama-analytics-agent.git
+git clone https://github.com/czk-aa/hongguo-drama-analytics-agent.git
 cd hongguo-drama-analytics-agent
 pip install -r requirements-dev.txt
 
@@ -84,7 +84,7 @@ pip install -r requirements-dev.txt
 pwsh scripts/dev.ps1 bootstrap
 ```
 
-想跳过首次数据生成：从 [Releases](https://github.com/czk-dot/hongguo-drama-analytics-agent/releases) 下载 `demo_lake.zip` 放进 `artifacts/`，`bootstrap` 会自动走恢复路径，几秒完成。
+想跳过首次数据生成：从 [Releases](https://github.com/czk-aa/hongguo-drama-analytics-agent/releases) 下载 `demo_lake.zip` 放进 `artifacts/`，`bootstrap` 会自动走恢复路径，几秒完成。
 
 `bootstrap` 依次做四件事：校验 Python 3.11+ 与依赖 → 校验数据湖（不完整时优先从 `artifacts/demo_lake.zip` 恢复，没有快照才现场生成）→ 打印自检（数据截止 / 指标数 / 看板数 / 首屏体积）→ 启动工作台。
 
@@ -291,13 +291,13 @@ CI 见 `.github/workflows/ci.yml`：Ubuntu / Windows 双平台跑字典校验、
 
 欢迎 Issue、PR 与 Discussions。开始之前请先读 [CONTRIBUTING.md](CONTRIBUTING.md)：里面写了本地启动、常用命令、代码规范与提交约定（Conventional Commits）。前端改动需要重新构建并把 `api/static/web` 产物一起提交。
 
-- Bug / 功能建议：[Issues](https://github.com/czk-dot/hongguo-drama-analytics-agent/issues)（有模板）
-- 使用问题 / 方案讨论：[Discussions](https://github.com/czk-dot/hongguo-drama-analytics-agent/discussions)
+- Bug / 功能建议：[Issues](https://github.com/czk-aa/hongguo-drama-analytics-agent/issues)（有模板）
+- 使用问题 / 方案讨论：[Discussions](https://github.com/czk-aa/hongguo-drama-analytics-agent/discussions)
 - 安全问题：请按 [SECURITY.md](SECURITY.md) 私下报告
 - 社区规范：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
 
 ## 许可证
 
-本项目以 [MIT License](LICENSE) 开源，Copyright (c) 2026 czk-dot。
+本项目以 [MIT License](LICENSE) 开源，Copyright (c) 2026 czk-aa。
 
 数据为程序生成的仿真数据，不含任何真实用户信息；项目仅用于技术演示与学习。

@@ -46,5 +46,5 @@
 
 - `282 passed`，覆盖率 75%（门槛 70%）；Golden Set 198/198、异常注入召回 60/60、DAU 回测 MAPE 0.5%、接入演练逐日对账一致。
 
-[Unreleased]: https://github.com/czk-dot/hongguo-drama-analytics-agent/compare/v1.0.0...HEAD
-[1.0.0]: https://github.com/czk-dot/hongguo-drama-analytics-agent/releases/tag/v1.0.0
+[Unreleased]: https://github.com/czk-aa/hongguo-drama-analytics-agent/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/czk-aa/hongguo-drama-analytics-agent/releases/tag/v1.0.0
