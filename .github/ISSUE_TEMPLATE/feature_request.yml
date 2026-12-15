@@ -1,0 +1,45 @@
+name: 功能建议
+description: 提出新能力、改进点或体验问题
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: background
+    attributes:
+      label: 需求背景
+      description: 你遇到什么场景？现在为什么不顺手？
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 期望方案
+      description: 你希望它怎么工作？如果有交互或接口设计，可以画出来
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 考虑过的替代方案
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及范围
+      options:
+        - 前端（工作台 / 看板 / 登录）
+        - 接口与鉴权
+        - Agent 路由与回答
+        - 指标语义层
+        - 数据加工与质量
+        - 数据接入
+        - 报告与导出
+        - 工程化（CI / 脚本 / 文档）
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 提交前确认
+      options:
+        - label: 已搜索现有 Issue 与 Discussions，没有重复
+          required: true
