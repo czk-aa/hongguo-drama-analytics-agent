@@ -304,6 +304,7 @@
     body { color-scheme: dark; }
   }
   body { -webkit-font-smoothing: antialiased; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   header { position: sticky; top: 0; z-index: 20; box-shadow: var(--shadow-sm); }
   .toolbar { position: sticky; top: 57px; z-index: 19; box-shadow: var(--shadow-sm); }
   @media (max-width: 720px) { .toolbar { top: 53px; } }
@@ -428,10 +429,10 @@
 </header>
 
 <div class="toolbar">
-  <div class="tabs" id="tabs"></div>
+  <div class="tabs" id="tabs" role="tablist" aria-label="切换主题看板"></div>
   <div class="range">
     <span>区间</span>
-    <select id="days">
+    <select id="days" aria-label="统计区间">
       <option value="7">最近 7 天</option>
       <option value="14">最近 14 天</option>
       <option value="30">最近 30 天</option>
@@ -441,7 +442,7 @@
   </div>
 </div>
 
-<main>
+<main id="panel" role="tabpanel" aria-labelledby="tab-overview">
   <div class="dash-head">
     <h1 id="title">—</h1>
     <p id="subtitle"></p>
@@ -460,7 +461,7 @@
 </main>
 
 <div class="drawer-backdrop" id="drawer-backdrop"></div>
-<aside class="drawer" id="drawer" aria-label="SQL 溯源">
+<aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-labelledby="drawer-title">
   <div class="drawer-head">
     <h3 id="drawer-title">SQL 溯源</h3>
     <button id="drawer-close" type="button">关闭</button>
@@ -503,25 +504,47 @@ function fmt(value, unit) {
   return num.toFixed(4);
 }
 
+let drawerTrigger = null;
+
 function openDrawer(title, sql, foot) {
+  drawerTrigger = document.activeElement;
   document.getElementById('drawer-title').textContent = title;
   document.getElementById('drawer-sql').textContent = sql;
   document.getElementById('drawer-foot').textContent = foot || '';
   drawer.classList.add('open');
   drawerBackdrop.classList.add('on');
   document.body.classList.add('drawer-open');
+  document.getElementById('drawer-close').focus();
 }
 
 function closeDrawer() {
+  if (!drawer.classList.contains('open')) return;
   drawer.classList.remove('open');
   drawerBackdrop.classList.remove('on');
   document.body.classList.remove('drawer-open');
+  if (drawerTrigger && document.contains(drawerTrigger)) drawerTrigger.focus();
+  drawerTrigger = null;
 }
 
 document.getElementById('drawer-close').addEventListener('click', closeDrawer);
 drawerBackdrop.addEventListener('click', closeDrawer);
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'Escape') closeDrawer();
+  if (event.key === 'Escape') {
+    closeDrawer();
+    return;
+  }
+  if (event.key !== 'Tab' || !drawer.classList.contains('open')) return;
+  const focusable = drawer.querySelectorAll('button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])');
+  if (!focusable.length) return;
+  const first = focusable[0];
+  const last = focusable[focusable.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
 });
 
 async function loadHealth() {
@@ -537,21 +560,47 @@ async function loadHealth() {
 function renderTabs() {
   tabsEl.innerHTML = '';
   for (const dash of state.dashboards) {
-    const btn = el('button', dash.key === state.key ? 'active' : '', dash.title);
+    const active = dash.key === state.key;
+    const btn = el('button', active ? 'active' : '', dash.title);
     btn.type = 'button';
-    btn.setAttribute('aria-pressed', dash.key === state.key ? 'true' : 'false');
-    btn.addEventListener('click', () => {
-      if (state.key === dash.key) return;
-      state.key = dash.key;
-      document.getElementById('title').textContent = dash.title;
-      document.getElementById('subtitle').textContent = '';
-      history.replaceState(null, '', '#' + dash.key);
-      renderTabs();
-      loadDashboard(true);
-    });
+    btn.id = `tab-${dash.key}`;
+    btn.setAttribute('role', 'tab');
+    btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    btn.setAttribute('aria-controls', 'panel');
+    btn.tabIndex = active ? 0 : -1;
+    btn.addEventListener('click', () => activateTab(dash.key));
     tabsEl.appendChild(btn);
   }
+  document.getElementById('panel').setAttribute('aria-labelledby', `tab-${state.key}`);
 }
+
+function activateTab(key) {
+  if (state.key === key) return;
+  const dash = state.dashboards.find((item) => item.key === key);
+  if (!dash) return;
+  state.key = key;
+  document.getElementById('title').textContent = dash.title;
+  document.getElementById('subtitle').textContent = '';
+  history.replaceState(null, '', '#' + key);
+  renderTabs();
+  loadDashboard(true);
+  const active = document.getElementById(`tab-${key}`);
+  if (active) active.focus();
+}
+
+tabsEl.addEventListener('keydown', (event) => {
+  const keys = state.dashboards.map((dash) => dash.key);
+  const index = keys.indexOf(state.key);
+  if (index < 0) return;
+  let next = index;
+  if (event.key === 'ArrowLeft') next = (index - 1 + keys.length) % keys.length;
+  else if (event.key === 'ArrowRight') next = (index + 1) % keys.length;
+  else if (event.key === 'Home') next = 0;
+  else if (event.key === 'End') next = keys.length - 1;
+  else return;
+  event.preventDefault();
+  activateTab(keys[next]);
+});
 
 function renderKpis(data) {
   kpisEl.innerHTML = '';
@@ -563,6 +612,7 @@ function renderKpis(data) {
     const sub = el('div', 'sub', kpi.as_of ? `截至 ${kpi.as_of}` : `${data.days} 天口径`);
     const btn = el('button', 'sql-btn', 'SQL');
     btn.type = 'button';
+    btn.setAttribute('aria-label', `查看${kpi.name}的 SQL 溯源`);
     btn.addEventListener('click', () => openDrawer(`${kpi.name} · ${kpi.metric_id}`, kpi.sql, kpi.footnote));
     card.append(label, value, sub, btn);
     card.title = kpi.footnote;
