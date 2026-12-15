@@ -17,7 +17,7 @@
 | 主题看板 | 6 个（大盘/内容/增长/变现/投放/新剧预测） | 每块数字带 SQL |
 | 异常告警 | 看板顶部告警条 + 归因 | 与问答同一判定 |
 | 运营报告 | 一键导出 HTML/Markdown/JSON | 结论句必带本期数字 |
-| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 264 测试，核心覆盖率 76% |
+| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 270 测试，核心覆盖率 76% |
 
 ## 架构
 
@@ -49,22 +49,31 @@ flowchart LR
 ## 快速开始
 
 ```powershell
-pip install -r requirements-dev.txt
-
-# 1) 数据就绪：生成 -> 分层加工 -> 质量门禁
-pwsh scripts/dev.ps1 seed
-
-# 2) 前端构建（源码在 web/，构建产物已提交；改前端时才需要）
-cd web
-npm install
-npm run build
-cd ..
-
-# 3) 启动工作台（http://127.0.0.1:8000/app/）
-pwsh scripts/dev.ps1 demo
+# 一条命令：检查环境 -> 准备数据 -> 自检 -> 启动（http://127.0.0.1:8000/app/）
+pwsh scripts/dev.ps1 bootstrap
 ```
 
-有 make 的环境等价命令：`make seed && make demo`。
+`bootstrap` 依次做四件事：校验 Python 3.11+ 与依赖 → 校验数据湖（不完整时优先从 `artifacts/demo_lake.zip` 恢复，没有快照才现场生成）→ 打印自检（数据截止 / 指标数 / 看板数 / 首屏体积）→ 启动工作台。
+
+分步执行（等价）：
+
+```powershell
+pip install -r requirements-dev.txt
+pwsh scripts/dev.ps1 seed      # 生成 -> 分层加工 -> 质量门禁
+pwsh scripts/dev.ps1 demo      # 启动工作台
+```
+
+演示快照约 10 MB，只含 ADS/DWS/质量结果与 DWD 维度表（事实表不入包），用于换机器时秒级冷启动：
+
+```powershell
+pwsh scripts/dev.ps1 snapshot-pack      # 打包到 artifacts/demo_lake.zip
+pwsh scripts/dev.ps1 snapshot-restore   # 另一台机器上恢复
+pwsh scripts/dev.ps1 lake-verify        # 校验 4 张关键表是否齐全
+```
+
+前端只有改源码才需要 Node：`cd web; npm install; npm run build`（构建产物已提交，运行期不需要 Node）。
+
+没有 PowerShell 7 时，把 `pwsh scripts/dev.ps1 <命令>` 换成 `powershell -File scripts/dev.ps1 <命令>` 即可（Windows 11 自带的 5.1 可用）。
 
 常用入口：
 
@@ -84,12 +93,16 @@ pwsh scripts/dev.ps1 demo
 
 ## 3 分钟演示脚本
 
-1. 看板「变现」，区间切到「最近 30 天」：顶部异常告警 2 条（12-05/12-06 付费率下跌，含渠道归因），KPI 与趋势图。
-2. 工作台问「最近7天各渠道的完播率」：语义层取数、折线/柱状图、SQL 溯源。
-3. 问「为什么12月6日付费率跌了」：定位 1 条统计异常（-10.4%），给出渠道 Top3 变化。
-4. 问「预测下周的日活」：7 天点预测 + 区间 + 回测 MAPE。
-5. 问「预测下个月的投放ROI」：明确拒答（白名单外），不编数。
-6. 点「导出报告」：HTML 报告含结论、KPI、内联 SVG 图、告警、预测、拆解表与质量门禁。
+打开 `/app/`，首屏「演示脚本」按顺序点即可，每一步都有预期结果：
+
+1. 最近7天各渠道的完播率 —— 5 个渠道横向柱图 + 口径与 SQL。
+2. 为什么12月6日付费率跌了 —— 定位 1 条统计异常（-10.4%），给出渠道 Top3 贡献。
+3. 预测下周的日活 —— 7 天点预测 + 80% 区间 + 回测 MAPE。
+4. 找出最近7天播放量最高的5部剧 —— Top5 榜单 + 完整 SQL。
+5. 完播率的统计口径是什么 —— 指标字典回答，不调用模型记忆。
+6. 预测下个月的投放ROI —— 能力边界：明确拒答，不编数字。
+
+再切到「主题看板 → 变现 → 最近 30 天」看两条异常告警与 KPI 趋势，点右上角「导出报告」拿到 HTML 复盘。
 
 ## 评测与实测数字
 
@@ -101,7 +114,7 @@ pwsh scripts/dev.ps1 demo
 | 异常注入召回 | 60/60 = 100% | 下跌 30% / 上涨 40%，按日期命中 |
 | 干净序列日均误报 | 0.07 | 30 天 × 6 指标，仅 2 条真实信号 |
 | DAU 预测 MAPE | 0.5% | walk-forward 2 折 × 7 天 |
-| 测试 / 覆盖率 | 264 passed / 76% | `make coverage`（门槛 70%） |
+| 测试 / 覆盖率 | 270 passed / 76% | `make coverage`（门槛 70%） |
 
 ## 安全与行级隔离
 
@@ -135,8 +148,8 @@ report/       运营报告（HTML/Markdown/JSON + SVG）
 api/          FastAPI 工作台、鉴权、监控指标
 eval/         Golden Set 与注入式异常评估
 web/          新版 React SPA（Vite + shadcn/ui + Magic UI + 自研 SVG 图表）
-tests/        264 条单元/集成测试
-scripts/      dev.ps1、指标校验、快照
+tests/        270 条单元/集成测试
+scripts/      dev.ps1、指标校验、指标快照、数据湖快照
 ```
 
 ## 关键设计取舍

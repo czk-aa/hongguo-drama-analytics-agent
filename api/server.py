@@ -12,7 +12,9 @@
 from __future__ import annotations
 
 import asyncio
+import gzip
 import json
+import re
 import threading
 import time
 from datetime import date, timedelta
@@ -343,7 +345,53 @@ def create_app(
             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    # 启动自检与后续运维脚本需要读到已就绪的 agent（数据截止、指标数）
+    app.state.agent = agent
     return app
+
+
+def _frontend_budget() -> tuple[int, int, int, int, int]:
+    """前端体积：入口资源（index.html 直出）与全部 chunk 的原始/gzip 字节与个数。"""
+    web_dir = STATIC_DIR / "web"
+    index_file = web_dir / "index.html"
+    if not index_file.is_file():
+        return 0, 0, 0, 0, 0
+    entry = sorted(set(re.findall(r"/app/assets/[\w.\-]+", index_file.read_text(encoding="utf-8"))))
+    entry_paths = {web_dir / asset.removeprefix("/app/") for asset in entry}
+    files = set(entry_paths)
+    assets_dir = web_dir / "assets"
+    if assets_dir.is_dir():
+        files.update(path for path in assets_dir.iterdir() if path.is_file())
+
+    def measure(paths: set[Path]) -> tuple[int, int]:
+        raw = packed = 0
+        for path in paths:
+            if not path.is_file():
+                continue
+            data = path.read_bytes()
+            raw += len(data)
+            packed += len(gzip.compress(data, 6))
+        return raw, packed
+
+    entry_raw, entry_packed = measure(entry_paths)
+    raw, packed = measure(files)
+    return entry_raw, entry_packed, len(entry), raw, packed
+
+
+def startup_banner(app: FastAPI, host: str, port: int, serving: bool = True) -> None:
+    """启动自检：数据截止、指标/看板数量、首屏体积，一次打印方便截图留证。"""
+    agent: AnalysisAgent | None = getattr(app.state, "agent", None)
+    if agent is not None:
+        print(
+            f"数据截止 {agent.today} · 指标 {len(agent.metrics)} 个 · 看板 {len(list_dashboards())} 个"
+        )
+    entry_raw, entry_packed, count, raw, packed = _frontend_budget()
+    if count:
+        print(
+            f"入口资源 {count} 个：{entry_raw / 1024:.0f}KB / gzip {entry_packed / 1024:.0f}KB"
+            f" · 全部 chunk：{raw / 1024:.0f}KB / gzip {packed / 1024:.0f}KB"
+        )
+    print(f"工作台已启动：http://{host}:{port}" if serving else "自检通过，未启动服务")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -357,10 +405,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8000)
     parser.add_argument("--no-llm", action="store_true")
+    parser.add_argument("--selfcheck", action="store_true", help="只做启动自检并退出")
     args = parser.parse_args(argv)
 
     app = create_app(lake=args.lake, today=args.today, use_llm=not args.no_llm)
-    print(f"工作台已启动：http://{args.host}:{args.port}")
+    startup_banner(app, args.host, args.port, serving=not args.selfcheck)
+    if args.selfcheck:
+        return 0
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")
     return 0
 

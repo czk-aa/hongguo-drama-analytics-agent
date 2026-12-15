@@ -1,5 +1,4 @@
 import {
-  Activity,
   AlertTriangle,
   BarChart3,
   BookOpen,
@@ -36,14 +35,37 @@ const SqlSheet = lazy(() =>
   import("@/components/sql-sheet").then((module) => ({ default: module.SqlSheet })),
 );
 
-const EXAMPLES = [
-  { icon: BarChart3, text: "最近7天各渠道的完播率" },
-  { icon: PieChart, text: "最近7天各题材播放量占比" },
-  { icon: Trophy, text: "找出最近7天播放量最高的5部剧" },
-  { icon: Activity, text: "最近7天各渠道的日活" },
-  { icon: BookOpen, text: "完播率的统计口径是什么" },
-  { icon: AlertTriangle, text: "最近7天哪些指标出现了异常" },
-  { icon: TrendingUp, text: "预测下周的日活" },
+const DEMO_SCRIPT = [
+  {
+    icon: BarChart3,
+    text: "最近7天各渠道的完播率",
+    expect: "5 个渠道横向柱图 + 口径与 SQL",
+  },
+  {
+    icon: PieChart,
+    text: "为什么12月6日付费率跌了",
+    expect: "定位 12-06 异常，给出渠道 Top3 贡献",
+  },
+  {
+    icon: TrendingUp,
+    text: "预测下周的日活",
+    expect: "7 天点预测 + 80% 区间 + 回测 MAPE",
+  },
+  {
+    icon: Trophy,
+    text: "找出最近7天播放量最高的5部剧",
+    expect: "Top5 榜单 + 完整 SQL",
+  },
+  {
+    icon: BookOpen,
+    text: "完播率的统计口径是什么",
+    expect: "指标字典回答，不调用模型记忆",
+  },
+  {
+    icon: AlertTriangle,
+    text: "预测下个月的投放ROI",
+    expect: "能力边界：明确拒答，不编数字",
+  },
 ];
 
 const CAPABILITIES = ["指标查询", "口径问答", "异常归因", "趋势预测", "爆款预测", "自动报告"];
@@ -196,17 +218,29 @@ export function WorkbenchPage() {
                 ))}
               </div>
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground">试试这些问题</p>
+                <p className="text-xs text-muted-foreground">
+                  演示脚本 · 按顺序点一遍就是完整链路
+                </p>
                 <div className="grid gap-2 sm:grid-cols-2">
-                  {EXAMPLES.map(({ icon: Icon, text }, index) => (
+                  {DEMO_SCRIPT.map(({ icon: Icon, text, expect }, index) => (
                     <BlurFade key={text} delay={0.04 * index} y={8}>
                       <Button
                         variant="outline"
                         onClick={() => void submit(text)}
-                        className="h-auto w-full justify-start gap-2 rounded-xl bg-card/60 px-3.5 py-2.5 text-left text-[13px] font-normal hover:border-primary/50 hover:bg-primary/5 hover:text-foreground"
+                        className="h-auto w-full items-start justify-start gap-2.5 rounded-xl bg-card/60 px-3.5 py-2.5 text-left font-normal hover:border-primary/50 hover:bg-primary/5 hover:text-foreground"
                       >
-                        <Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
-                        <span className="truncate">{text}</span>
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-[10px] font-medium text-muted-foreground">
+                          {index + 1}
+                        </span>
+                        <span className="min-w-0 space-y-0.5 text-left">
+                          <span className="flex items-center gap-1.5 text-[13px] text-foreground">
+                            <Icon className="h-3.5 w-3.5 shrink-0 text-primary" />
+                            <span className="truncate">{text}</span>
+                          </span>
+                          <span className="block truncate text-[11px] text-muted-foreground">
+                            {expect}
+                          </span>
+                        </span>
                       </Button>
                     </BlurFade>
                   ))}

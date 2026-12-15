@@ -2,7 +2,7 @@
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'validate', 'ingest-templates', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'snapshot-pack', 'snapshot-restore', 'lake-verify', 'bootstrap', 'validate', 'ingest-templates', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
     [string]$Command,
     [string]$Question
 )
@@ -60,6 +60,40 @@ switch ($Command) {
     'lineage'   { & python -m transform.quality_cli lineage --lake data/lake }
     'metrics'   { & python -m semantic.cli --lake data/lake --date 2026-01-30 --start 2026-01-24 }
     'snapshot'  { & python scripts/metric_snapshot.py --lake data/lake }
+    'snapshot-pack'    { & python scripts/lake_snapshot.py pack --lake data/lake --out artifacts/demo_lake.zip }
+    'snapshot-restore' { & python scripts/lake_snapshot.py restore --lake data/lake --snapshot artifacts/demo_lake.zip }
+    'lake-verify'      { & python scripts/lake_snapshot.py verify --lake data/lake }
+    'bootstrap' {
+        # 一条命令从零到可问：环境 -> 数据 -> 自检 -> 启动
+        & python -c "import sys; raise SystemExit(0 if sys.version_info >= (3, 11) else 1)"
+        if ($LASTEXITCODE -ne 0) { throw '需要 Python 3.11 及以上版本' }
+
+        & python -c "import fastapi, duckdb, pandas, pyarrow, langgraph" 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            Write-Host '缺少依赖，安装 requirements-dev.txt …'
+            & python -m pip install -r requirements-dev.txt
+            if ($LASTEXITCODE -ne 0) { throw '依赖安装失败' }
+        }
+
+        & python scripts/lake_snapshot.py verify --lake data/lake 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            if (Test-Path 'artifacts/demo_lake.zip') {
+                Write-Host '发现演示快照，恢复数据湖 …'
+                & python scripts/lake_snapshot.py restore --lake data/lake --snapshot artifacts/demo_lake.zip
+            } else {
+                Write-Host '未找到演示快照，首次生成数据（需要几分钟）…'
+                & python -m datagen.cli gen --days 30 --users 300000 --dramas 800 --lake data/lake
+                if ($LASTEXITCODE -eq 0) { & python -m transform.cli run --lake data/lake }
+                if ($LASTEXITCODE -eq 0) { & python -m transform.quality_cli gate --lake data/lake }
+            }
+            if ($LASTEXITCODE -ne 0) { throw '数据准备失败' }
+        }
+
+        & python -m api.server --lake data/lake --port 8000 --selfcheck
+        if ($LASTEXITCODE -ne 0) { throw '启动自检失败' }
+        Write-Host '自检通过，启动工作台 …'
+        & python -m api.server --lake data/lake --port 8000
+    }
     'validate'  { & python scripts/validate_metrics.py --summary }
     'ingest-templates' { & python -m ingest.cli template --out ingest/templates }
     'agent'     {

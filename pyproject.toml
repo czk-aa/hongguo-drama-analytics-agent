@@ -24,6 +24,7 @@ known-first-party = [
     "datagen",
     "ingest",
     "predict",
+    "scripts",
     "transform",
     "semantic",
     "validate_metrics",
