@@ -197,6 +197,7 @@
   .card-head h3 { margin: 0; font-size: 14px; }
   .card-head .metric { color: var(--muted); font-size: 11px; }
   .chart { min-height: 220px; overflow-x: auto; }
+  .chart.static { min-height: 0; }
   .chart svg { width: 100%; height: auto; display: block; }
   .chart svg .accent-stroke { stroke: var(--accent); }
   .chart svg .accent-fill { fill: var(--accent); }
@@ -309,7 +310,7 @@
   .brand .dot { box-shadow: 0 0 0 4px var(--accent-soft); }
   .nav a { transition: background .15s, transform .15s; }
   .nav a:hover { transform: translateY(-1px); }
-  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; min-width: 0; flex: 1 1 auto; }
   .tabs::-webkit-scrollbar { display: none; }
   .tabs button { white-space: nowrap; transition: background .15s, color .15s, border-color .15s; }
   .tabs button:hover { border-color: var(--accent); color: var(--accent); }
@@ -390,10 +391,17 @@
     border-radius: 2px;
     background: var(--accent);
   }
+  .range { flex-wrap: wrap; justify-content: flex-end; }
   @media (max-width: 720px) {
-    header { flex-wrap: wrap; }
-    .nav { width: 100%; justify-content: space-between; }
+    header { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+    .nav { width: 100%; flex-wrap: wrap; gap: 8px; }
+    .meta { width: 100%; font-size: 11px; }
+    .toolbar { gap: 8px; }
+    .tabs { flex: 1 1 100%; }
     .range { width: 100%; justify-content: flex-end; }
+    .dash-head .range-info { margin-left: 0; width: 100%; }
+    .kpis { grid-template-columns: 1fr; }
+    .charts { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -550,6 +558,7 @@ function renderKpis(data) {
 
 function renderTrendFallback(container, trend) {
   if (trend.svg) {
+    container.classList.add('static');
     container.innerHTML = trend.svg;
     container.appendChild(el('div', 'foot', '图表库未加载，已使用服务端静态图；数字仍可核对 SQL'));
     return;

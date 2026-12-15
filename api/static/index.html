@@ -51,6 +51,7 @@
     border: 1px solid var(--accent);
     padding: 3px 12px;
     border-radius: 999px;
+    white-space: nowrap;
   }
   .nav-link:hover { background: var(--accent-soft); }
   .meta { color: var(--muted); font-size: 12px; text-align: right; }
@@ -216,7 +217,9 @@
     border-radius: 50%;
     background: radial-gradient(circle, var(--accent-soft), transparent 68%);
     pointer-events: none;
+    z-index: 0;
   }
+  .welcome > * { position: relative; z-index: 1; }
   .welcome h1 { font-size: 22px; letter-spacing: -.01em; }
   .welcome p { font-size: 13px; }
   .capabilities { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 18px; }
@@ -326,6 +329,19 @@
     font-size: 10px;
     color: var(--muted);
     background: var(--soft);
+  }
+  @media (max-width: 640px) {
+    header { flex-wrap: wrap; padding: 10px 14px; gap: 8px; }
+    .brand { font-size: 14px; }
+    .nav-meta { width: 100%; flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
+    .nav-link { padding: 3px 10px; font-size: 11px; }
+    .meta { width: 100%; text-align: left; font-size: 11px; }
+    .welcome { padding: 18px 16px; }
+    .welcome h1 { font-size: 20px; }
+    .examples button { max-width: 100%; }
+    textarea#q { min-width: 0; }
+    button.send { min-width: 64px; padding: 0 14px; }
+    .composer .inner { width: 100%; }
   }
 </style>
 </head>
