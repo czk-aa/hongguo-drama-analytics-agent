@@ -7,7 +7,7 @@ ruff>=0.6
 # M3 起：Agent 编排 / SQL AST 校验 / 模型接入
 langgraph>=0.2
 sqlglot>=25.0
-openai>=1.40
+openai>=3.68.0
 
 # M3 工作台：SSE 服务与接口测试
 fastapi>=0.110
