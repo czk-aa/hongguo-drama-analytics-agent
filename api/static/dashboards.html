@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>红果短剧 · 主题看板</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='%23d92b2b'/></svg>">
-<script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
-<script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
-<script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/vega@5"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
+<script defer id="vega-embed" src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
 <style>
   :root {
     --bg: #f5f6f8;
@@ -473,7 +473,7 @@
 </aside>
 
 <script>
-const state = { key: 'overview', days: 7, dashboards: [], lastData: null };
+const state = { key: 'overview', days: 7, dashboards: [], lastData: null, trendBoxes: [], trendSeq: 0 };
 
 const tabsEl = document.getElementById('tabs');
 const kpisEl = document.getElementById('kpis');
@@ -483,6 +483,31 @@ const loadingEl = document.getElementById('loading');
 const drawer = document.getElementById('drawer');
 const drawerBackdrop = document.getElementById('drawer-backdrop');
 const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+
+const vegaReady = new Promise((resolve) => {
+  if (typeof vegaEmbed !== 'undefined') {
+    resolve(true);
+    return;
+  }
+  if (document.readyState === 'complete') {
+    resolve(false);
+    return;
+  }
+  const tag = document.getElementById('vega-embed');
+  let settled = false;
+  const done = (ok) => {
+    if (settled) return;
+    settled = true;
+    resolve(ok);
+  };
+  if (tag) {
+    tag.addEventListener('load', () => done(typeof vegaEmbed !== 'undefined'));
+    tag.addEventListener('error', () => done(false));
+  } else {
+    done(false);
+  }
+  setTimeout(() => done(typeof vegaEmbed !== 'undefined'), 2500);
+});
 
 function el(tag, cls, text) {
   const node = document.createElement(tag);
@@ -648,8 +673,10 @@ function renderTrendFallback(container, trend) {
   container.appendChild(el('div', 'foot', '图表库未加载，已降级为数据表（数字仍可核对 SQL）'));
 }
 
-async function renderTrends(data) {
+function renderTrends(data) {
   trendsEl.innerHTML = '';
+  state.trendBoxes = [];
+  const seq = ++state.trendSeq;
   for (const trend of data.trends || []) {
     const card = el('div', 'card');
     const head = el('div', 'card-head');
@@ -664,26 +691,50 @@ async function renderTrends(data) {
     card.appendChild(details);
     trendsEl.appendChild(card);
 
+    state.trendBoxes.push({ box: chartBox, trend });
+  }
+  drawTrendCharts(state.trendBoxes, { seq });
+}
+
+async function drawTrendCharts(boxes, options = {}) {
+  const { force = true, seq = state.trendSeq } = options;
+  const hasVega = await vegaReady;
+  if (seq !== state.trendSeq) return;
+  for (const { box, trend } of boxes) {
+    if (seq !== state.trendSeq) return;
+    if (box.__vegaView) {
+      try { box.__vegaView.finalize(); } catch (err) { /* 已销毁的视图忽略 */ }
+      box.__vegaView = null;
+    }
+    const width = Math.max(320, Math.min(box.clientWidth - 8 || 480, 560));
+    if (!force && box.dataset.width === String(width) && box.childNodes.length) continue;
+    box.innerHTML = '';
+    box.classList.remove('static');
+
     if (!trend.chart || !trend.chart.spec || trend.chart.chart_type === 'none') {
-      chartBox.appendChild(el('div', 'foot', '无趋势数据'));
+      box.appendChild(el('div', 'foot', '无趋势数据'));
+      box.dataset.width = String(width);
       continue;
     }
-    if (typeof vegaEmbed === 'undefined') {
-      renderTrendFallback(chartBox, trend);
+    if (!hasVega || typeof vegaEmbed === 'undefined') {
+      renderTrendFallback(box, trend);
+      box.dataset.width = String(width);
       continue;
     }
     const spec = JSON.parse(JSON.stringify(trend.chart.spec));
-    if (!spec.width) spec.width = Math.max(320, Math.min(chartBox.clientWidth - 8 || 480, 560));
+    spec.width = width;
     try {
-      await vegaEmbed(chartBox, spec, {
+      const result = await vegaEmbed(box, spec, {
         actions: false,
         renderer: 'canvas',
         theme: prefersDark ? 'dark' : undefined
       });
+      box.__vegaView = result && result.view;
     } catch (err) {
-      chartBox.innerHTML = '';
-      renderTrendFallback(chartBox, trend);
+      box.innerHTML = '';
+      renderTrendFallback(box, trend);
     }
+    box.dataset.width = String(width);
   }
 }
 
@@ -692,7 +743,7 @@ window.addEventListener('resize', () => {
   if (!state.lastData) return;
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
-    if (state.lastData) renderTrends(state.lastData);
+    if (state.lastData) drawTrendCharts(state.trendBoxes, { force: false });
   }, 200);
 });
 
@@ -865,6 +916,8 @@ function renderPrediction(data) {
 }
 
 function renderSkeletons() {
+  state.trendSeq += 1;
+  state.trendBoxes = [];
   kpisEl.innerHTML = '';
   kpisEl.setAttribute('aria-busy', 'true');
   for (let i = 0; i < 3; i += 1) {

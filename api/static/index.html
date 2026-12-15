@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>红果短剧 · 数据分析工作台</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='%23d92b2b'/></svg>">
-<script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
-<script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
-<script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/vega@5"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
+<script defer id="vega-embed" src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
 <style>
   :root {
     --bg: #f5f6f8;
@@ -471,6 +471,31 @@ const welcome = document.getElementById('welcome');
 const examples = document.getElementById('examples');
 const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
 
+const vegaReady = new Promise((resolve) => {
+  if (typeof vegaEmbed !== 'undefined') {
+    resolve(true);
+    return;
+  }
+  if (document.readyState === 'complete') {
+    resolve(false);
+    return;
+  }
+  const tag = document.getElementById('vega-embed');
+  let settled = false;
+  const done = (ok) => {
+    if (settled) return;
+    settled = true;
+    resolve(ok);
+  };
+  if (tag) {
+    tag.addEventListener('load', () => done(typeof vegaEmbed !== 'undefined'));
+    tag.addEventListener('error', () => done(false));
+  } else {
+    done(false);
+  }
+  setTimeout(() => done(typeof vegaEmbed !== 'undefined'), 2500);
+});
+
 function autoGrow() {
   input.style.height = 'auto';
   input.style.height = Math.min(input.scrollHeight, 140) + 'px';
@@ -621,7 +646,8 @@ async function renderChart(container, data) {
   const chart = data.chart || {};
   if (!chart.spec || chart.chart_type === 'none') return;
   const rows = (data.rows || []).length ? data.rows : (data.series || []);
-  if (typeof vegaEmbed === 'undefined') {
+  const hasVega = await vegaReady;
+  if (!hasVega || typeof vegaEmbed === 'undefined') {
     renderTable(container, rows, data.columns, data.unit);
     container.appendChild(el('div', 'hint', '图表库未加载，已降级为表格'));
     return;
