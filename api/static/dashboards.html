@@ -472,7 +472,7 @@
 </aside>
 
 <script>
-const state = { key: 'overview', days: 7, dashboards: [] };
+const state = { key: 'overview', days: 7, dashboards: [], lastData: null };
 
 const tabsEl = document.getElementById('tabs');
 const kpisEl = document.getElementById('kpis');
@@ -636,6 +636,15 @@ async function renderTrends(data) {
     }
   }
 }
+
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  if (!state.lastData) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    if (state.lastData) renderTrends(state.lastData);
+  }, 200);
+});
 
 function renderTables(data) {
   tablesEl.innerHTML = '';
@@ -833,7 +842,10 @@ function renderSkeletons() {
 }
 
 async function loadDashboard(showSkeleton = false) {
-  if (showSkeleton) renderSkeletons();
+  if (showSkeleton) {
+    state.lastData = null;
+    renderSkeletons();
+  }
   loadingEl.classList.add('on');
   document.getElementById('export').href = `/api/report?days=${state.days}&format=html`;
   try {
@@ -844,6 +856,7 @@ async function loadDashboard(showSkeleton = false) {
       throw new Error(detail);
     }
     const data = await resp.json();
+    state.lastData = data;
     document.getElementById('title').textContent = data.title;
     document.getElementById('subtitle').textContent = data.subtitle || '';
     document.getElementById('range-info').textContent = `${data.start} ~ ${data.end}（${data.days} 天）`;
@@ -855,6 +868,7 @@ async function loadDashboard(showSkeleton = false) {
     renderTables(data);
     renderPrediction(data);
   } catch (err) {
+    state.lastData = null;
     document.getElementById('title').textContent = '加载失败';
     document.getElementById('subtitle').textContent = err.message;
     kpisEl.innerHTML = '';
