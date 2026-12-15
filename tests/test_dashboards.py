@@ -158,21 +158,25 @@ def client(e2e_lake: Path):
 
 
 def test_dashboards_page(client: TestClient) -> None:
-    resp = client.get("/dashboards")
+    resp = client.get("/legacy/dashboards")
     assert resp.status_code == 200
     assert "主题看板" in resp.text
     assert "vega-lite" in resp.text
     assert "no-cache" in resp.headers.get("cache-control", "")
+    new_page = client.get("/app/dashboards")
+    assert new_page.status_code == 200
+    assert 'id="root"' in new_page.text
+    assert "no-cache" in new_page.headers.get("cache-control", "")
 
 
 def test_prediction_shortcut_redirects(client: TestClient) -> None:
     resp = client.get("/prediction", follow_redirects=False)
     assert resp.status_code in (302, 307)
-    assert resp.headers["location"].endswith("/dashboards#prediction")
+    assert resp.headers["location"].endswith("/app/dashboards#prediction")
 
 
 def test_dashboards_page_supports_deep_link(client: TestClient) -> None:
-    body = client.get("/dashboards").text
+    body = client.get("/legacy/dashboards").text
     assert "location.hash" in body
     assert "history.replaceState" in body
 

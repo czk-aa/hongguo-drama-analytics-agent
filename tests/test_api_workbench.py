@@ -42,7 +42,16 @@ def test_index_page(client: TestClient) -> None:
     resp = client.get("/")
     assert resp.status_code == 200
     assert "数据分析工作台" in resp.text
-    assert "vega-lite" in resp.text
+    assert 'id="root"' in resp.text
+    legacy = client.get("/legacy")
+    assert legacy.status_code == 200
+    assert "vega-lite" in legacy.text
+
+
+def test_root_redirect_preserves_query(client: TestClient) -> None:
+    resp = client.get("/?q=abc", follow_redirects=False)
+    assert resp.status_code == 307
+    assert resp.headers["location"] == "/app/?q=abc"
 
 
 def test_health(client: TestClient) -> None:

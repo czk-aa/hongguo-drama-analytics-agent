@@ -21,6 +21,7 @@ from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from agent.graph import AnalysisAgent
@@ -166,17 +167,52 @@ def create_app(
         return response
 
     @app.get("/")
-    def index() -> FileResponse:
-        return FileResponse(STATIC_DIR / "index.html", headers=NO_CACHE)
+    def index(request: Request) -> RedirectResponse:
+        """根路径进入新版 React 工作台，保留 ?q= 深链。"""
+        query = request.url.query
+        target = "/app/" + (f"?{query}" if query else "")
+        return RedirectResponse(url=target, status_code=307)
 
     @app.get("/dashboards")
-    def dashboards_page() -> FileResponse:
-        return FileResponse(STATIC_DIR / "dashboards.html", headers=NO_CACHE)
+    def dashboards_page() -> RedirectResponse:
+        return RedirectResponse(url="/app/dashboards", status_code=307)
 
     @app.get("/prediction")
     def prediction_shortcut() -> RedirectResponse:
         """直达新剧预测榜的短链，方便从工作台/分享链接一键进入。"""
-        return RedirectResponse(url="/dashboards#prediction", status_code=307)
+        return RedirectResponse(url="/app/dashboards#prediction", status_code=307)
+
+    @app.get("/legacy")
+    def legacy_index() -> FileResponse:
+        """旧版原生页面，保留一个版本用于回滚与对照。"""
+        return FileResponse(STATIC_DIR / "index.html", headers=NO_CACHE)
+
+    @app.get("/legacy/dashboards")
+    def legacy_dashboards() -> FileResponse:
+        return FileResponse(STATIC_DIR / "dashboards.html", headers=NO_CACHE)
+
+    web_dir = STATIC_DIR / "web"
+    if (web_dir / "assets").is_dir():
+        app.mount("/app/assets", StaticFiles(directory=web_dir / "assets"), name="web-assets")
+
+    @app.get("/app")
+    def web_root() -> RedirectResponse:
+        return RedirectResponse(url="/app/", status_code=307)
+
+    @app.get("/app/{path:path}")
+    def web_app(path: str) -> FileResponse:
+        """新版单页应用：静态资源直出，其余路径回退到 index.html。"""
+        root = web_dir.resolve()
+        target = (root / path).resolve()
+        if path and target.is_file() and (target == root or root in target.parents):
+            return FileResponse(target, headers=NO_CACHE)
+        index_file = root / "index.html"
+        if not index_file.is_file():
+            raise HTTPException(
+                status_code=404,
+                detail="新版前端未构建：请在 web/ 目录执行 npm install && npm run build",
+            )
+        return FileResponse(index_file, headers=NO_CACHE)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:
