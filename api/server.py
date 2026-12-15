@@ -182,15 +182,6 @@ def create_app(
         """直达新剧预测榜的短链，方便从工作台/分享链接一键进入。"""
         return RedirectResponse(url="/app/dashboards#prediction", status_code=307)
 
-    @app.get("/legacy")
-    def legacy_index() -> FileResponse:
-        """旧版原生页面，保留一个版本用于回滚与对照。"""
-        return FileResponse(STATIC_DIR / "index.html", headers=NO_CACHE)
-
-    @app.get("/legacy/dashboards")
-    def legacy_dashboards() -> FileResponse:
-        return FileResponse(STATIC_DIR / "dashboards.html", headers=NO_CACHE)
-
     web_dir = STATIC_DIR / "web"
     if (web_dir / "assets").is_dir():
         app.mount("/app/assets", StaticFiles(directory=web_dir / "assets"), name="web-assets")

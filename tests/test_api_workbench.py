@@ -43,9 +43,11 @@ def test_index_page(client: TestClient) -> None:
     assert resp.status_code == 200
     assert "数据分析工作台" in resp.text
     assert 'id="root"' in resp.text
-    legacy = client.get("/legacy")
-    assert legacy.status_code == 200
-    assert "vega-lite" in legacy.text
+
+
+def test_legacy_pages_removed(client: TestClient) -> None:
+    assert client.get("/legacy").status_code == 404
+    assert client.get("/legacy/dashboards").status_code == 404
 
 
 def test_root_redirect_preserves_query(client: TestClient) -> None:

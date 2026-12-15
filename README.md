@@ -17,7 +17,7 @@
 | 主题看板 | 6 个（大盘/内容/增长/变现/投放/新剧预测） | 每块数字带 SQL |
 | 异常告警 | 看板顶部告警条 + 归因 | 与问答同一判定 |
 | 运营报告 | 一键导出 HTML/Markdown/JSON | 结论句必带本期数字 |
-| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 263 测试，核心覆盖率 76% |
+| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 264 测试，核心覆盖率 76% |
 
 ## 架构
 
@@ -71,7 +71,6 @@ pwsh scripts/dev.ps1 demo
 - 对话工作台：`http://127.0.0.1:8000/app/`
 - 带问题直达：`http://127.0.0.1:8000/app/?q=最近7天各渠道的完播率`
 - 主题看板：`http://127.0.0.1:8000/app/dashboards#monetization`
-- 旧版页面（回滚用）：`http://127.0.0.1:8000/legacy`、`/legacy/dashboards`
 - 运营报告：`pwsh scripts/dev.ps1 report`（或页面右上角「导出报告」）
 - 运行指标：`GET /api/metrics`（开启鉴权后需 admin 令牌）
 
@@ -102,7 +101,7 @@ pwsh scripts/dev.ps1 demo
 | 异常注入召回 | 60/60 = 100% | 下跌 30% / 上涨 40%，按日期命中 |
 | 干净序列日均误报 | 0.07 | 30 天 × 6 指标，仅 2 条真实信号 |
 | DAU 预测 MAPE | 0.5% | walk-forward 2 折 × 7 天 |
-| 测试 / 覆盖率 | 263 passed / 76% | `make coverage`（门槛 70%） |
+| 测试 / 覆盖率 | 264 passed / 76% | `make coverage`（门槛 70%） |
 
 ## 安全与行级隔离
 
@@ -136,7 +135,7 @@ report/       运营报告（HTML/Markdown/JSON + SVG）
 api/          FastAPI 工作台、鉴权、监控指标
 eval/         Golden Set 与注入式异常评估
 web/          新版 React SPA（Vite + shadcn/ui + Magic UI + Recharts）
-tests/        263 条单元/集成测试
+tests/        264 条单元/集成测试
 scripts/      dev.ps1、指标校验、快照
 ```
 
@@ -155,7 +154,7 @@ scripts/      dev.ps1、指标校验、快照
 ## 已知限制
 
 - 数据是仿真的；真实数据只能通过 `ingest` 契约导入，没有爬虫。
-- 前端为 React SPA（`/app`），旧版原生页面保留在 `/legacy`；未做登录页，令牌通过请求头或 `?token=` 传入。
+- 前端为 React SPA（`/app`），未做登录页；令牌通过请求头或 `?token=` 传入。
 - 指标预测只覆盖 6 个大盘指标白名单；剧集级与 ROI 类不做外推。
 - 当前未接 Airflow 实际调度（有 Docker Compose 与 DAG 骨架），本地用脚本串行。
 - Golden Set 200 条已覆盖 42 个指标与全部路由；90 日 LTV 类指标需要更长数据窗口，当前自动跳过。
