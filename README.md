@@ -1,10 +1,26 @@
 # 红果短剧数据分析平台 · AI 智能体
 
+[![CI](https://github.com/czk-dot/hongguo-drama-analytics-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/czk-dot/hongguo-drama-analytics-agent/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Tests](https://img.shields.io/badge/tests-282%20passed-brightgreen.svg)](#评测与实测数字)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](web)
+
 一句话：把短剧的播放、增长、变现、投放数据做成**可审计的分层数仓 + 能问、能画、能归因、能预测、能出报告的分析智能体**。所有数字来自同一套指标语义层，问到哪都能点开 SQL 溯源。
 
 > 数据为仿真实测：30 万用户 / 800 部剧 / 396 万播放事件 / 30 天（截止 2026-12-14）。生成器注入了集中度、留存衰减、付费卡点、渠道差异、周内节律五类业务规律，并有断言校验，不是随机数。
 
-## 能力
+**目录**：[功能特性](#功能特性) · [架构](#架构) · [快速开始](#快速开始) · [使用示例](#使用示例) · [演示脚本](#3-分钟演示脚本) · [真实数据接入](#真实数据接入) · [评测](#评测与实测数字) · [安全](#安全与行级隔离) · [设计取舍](#关键设计取舍) · [贡献](#贡献) · [许可证](#许可证)
+
+## 项目截图
+
+| 对话工作台 | 主题看板 |
+|---|---|
+| ![对话工作台](docs/screenshots/workbench.png) | ![主题看板](docs/screenshots/dashboards.png) |
+
+![登录页](docs/screenshots/login.png)
+
+## 功能特性
 
 | 能力 | 形态 | 关键指标 |
 |---|---|---|
@@ -47,12 +63,28 @@ flowchart LR
 
 技术栈：Python 3.13 + DuckDB/Parquet（替代 ClickHouse/Spark，单机可复现）+ FastAPI + LangGraph + SQLGlot + 轻量规则/统计模型；前端为 Vite + React + TypeScript + Tailwind + shadcn/ui + Magic UI + 自研 SVG 图表。没有 Docker 也能全链路跑通。
 
+## 环境要求
+
+| 依赖 | 版本 | 用途 |
+|---|---|---|
+| Python | 3.11+（推荐 3.13） | 后端、数据处理、测试 |
+| Node.js | 20+ | 仅修改 `web/` 前端时需要；运行期不需要 |
+| PowerShell | 5.1 或 7+ | Windows 脚本入口；Linux/macOS 可用 `make` |
+
+不依赖 Docker：DuckDB + Parquet 单机跑通全链路；`docker-compose.yml` 与 Airflow DAG 只是可选骨架。
+
 ## 快速开始
 
 ```powershell
+git clone https://github.com/czk-dot/hongguo-drama-analytics-agent.git
+cd hongguo-drama-analytics-agent
+pip install -r requirements-dev.txt
+
 # 一条命令：检查环境 -> 准备数据 -> 自检 -> 启动（http://127.0.0.1:8000/app/）
 pwsh scripts/dev.ps1 bootstrap
 ```
+
+想跳过首次数据生成：从 [Releases](https://github.com/czk-dot/hongguo-drama-analytics-agent/releases) 下载 `demo_lake.zip` 放进 `artifacts/`，`bootstrap` 会自动走恢复路径，几秒完成。
 
 `bootstrap` 依次做四件事：校验 Python 3.11+ 与依赖 → 校验数据湖（不完整时优先从 `artifacts/demo_lake.zip` 恢复，没有快照才现场生成）→ 打印自检（数据截止 / 指标数 / 看板数 / 首屏体积）→ 启动工作台。
 
@@ -85,7 +117,48 @@ pwsh scripts/dev.ps1 lake-verify        # 校验 4 张关键表是否齐全
 - 运营报告：`pwsh scripts/dev.ps1 report`（或页面右上角「导出报告」）
 - 运行指标：`GET /api/metrics`（开启鉴权后需 admin 令牌）
 
-## 新版前端（React SPA）
+## 使用示例
+
+**页面**：打开 `/app/` 点首屏演示脚本任意一条，或直接输入问题；`/app/dashboards` 切换 6 个主题看板，可切 7/14/30 天并导出报告；开启鉴权后访问 `/app/login` 用令牌登录。
+
+**接口**
+
+```bash
+# 健康检查：数据截止日、指标数、是否接入模型
+curl http://127.0.0.1:8000/api/health
+
+# 流式问答（SSE）：stage 事件推送分析阶段，done 事件带回答、图表与 SQL
+curl -N -X POST http://127.0.0.1:8000/api/ask \
+  -H "Content-Type: application/json" \
+  -d '{"question":"最近7天各渠道的完播率"}'
+
+# 导出 7 天运营报告
+curl -o report.html "http://127.0.0.1:8000/api/report?days=7&format=html"
+
+# 开启鉴权后带令牌
+curl -H "X-API-Key: tok-analyst" http://127.0.0.1:8000/api/dashboards
+```
+
+**Python 最小调用**
+
+```python
+import json
+
+import requests
+
+with requests.post(
+    "http://127.0.0.1:8000/api/ask",
+    json={"question": "预测下周的日活"},
+    stream=True,
+) as response:
+    for line in response.iter_lines(decode_unicode=True):
+        if line and line.startswith("data:"):
+            payload = json.loads(line[5:])
+            if "answer" in payload:
+                print(payload["answer"])
+```
+
+## 前端（React SPA）
 
 - 技术栈：Vite + React 19 + TypeScript + Tailwind CSS + shadcn/ui（Radix）+ Magic UI + 自研 SVG 图表（单调三次插值 + ResizeObserver，无图表库依赖）。
 - 源码在 `web/`，构建产物在 `api/static/web/`，运行期不需要 Node。
@@ -177,6 +250,8 @@ report/       运营报告（HTML/Markdown/JSON + SVG）
 api/          FastAPI 工作台、鉴权、监控指标
 eval/         Golden Set 与注入式异常评估
 web/          新版 React SPA（Vite + shadcn/ui + Magic UI + 自研 SVG 图表）
+docs/         截图与文档资源
+.github/      CI 工作流、Issue/PR 模板、Dependabot
 tests/        282 条单元/集成测试
 scripts/      dev.ps1、指标校验、指标快照、数据湖快照、接入样例与演练
 ```
@@ -211,3 +286,18 @@ pwsh scripts/dev.ps1 ci         # 字典 + lint + 覆盖率
 ```
 
 CI 见 `.github/workflows/ci.yml`：Ubuntu / Windows 双平台跑字典校验、lint、格式、测试与覆盖率门槛。
+
+## 贡献
+
+欢迎 Issue、PR 与 Discussions。开始之前请先读 [CONTRIBUTING.md](CONTRIBUTING.md)：里面写了本地启动、常用命令、代码规范与提交约定（Conventional Commits）。前端改动需要重新构建并把 `api/static/web` 产物一起提交。
+
+- Bug / 功能建议：[Issues](https://github.com/czk-dot/hongguo-drama-analytics-agent/issues)（有模板）
+- 使用问题 / 方案讨论：[Discussions](https://github.com/czk-dot/hongguo-drama-analytics-agent/discussions)
+- 安全问题：请按 [SECURITY.md](SECURITY.md) 私下报告
+- 社区规范：[CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)
+
+## 许可证
+
+本项目以 [MIT License](LICENSE) 开源，Copyright (c) 2026 czk-dot。
+
+数据为程序生成的仿真数据，不含任何真实用户信息；项目仅用于技术演示与学习。
