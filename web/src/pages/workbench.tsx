@@ -10,21 +10,31 @@ import {
   TrendingUp,
   Trophy,
 } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, lazy, Suspense } from "react";
 import { useSearchParams } from "react-router-dom";
 
 import { AnimatedGradientText } from "@/components/magic/animated-gradient-text";
 import { BlurFade } from "@/components/magic/blur-fade";
-import { SqlSheet, type SqlEntry } from "@/components/sql-sheet";
+import { AnswerFallback } from "@/components/page-fallback";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AnswerView } from "@/components/workbench/answer-view";
 import { StageChips } from "@/components/workbench/stage-chips";
 import { askStream } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import type { SqlEntry } from "@/components/sql-sheet";
 import type { AskDone, ChatMessage, StageEvent } from "@/types";
+
+const AnswerView = lazy(() =>
+  import("@/components/workbench/answer-view").then((module) => ({
+    default: module.AnswerView,
+  })),
+);
+
+const SqlSheet = lazy(() =>
+  import("@/components/sql-sheet").then((module) => ({ default: module.SqlSheet })),
+);
 
 const EXAMPLES = [
   { icon: BarChart3, text: "最近7天各渠道的完播率" },
@@ -228,7 +238,9 @@ export function WorkbenchPage() {
             >
               <StageChips stages={message.stages} busy={busy} done={Boolean(done)} />
               {done ? (
-                <AnswerView done={done} elapsed={message.elapsed} onSql={() => openSql(done)} />
+                <Suspense fallback={<AnswerFallback />}>
+                  <AnswerView done={done} elapsed={message.elapsed} onSql={() => openSql(done)} />
+                </Suspense>
               ) : message.error ? (
                 <div className="space-y-3">
                   <p className="text-sm text-destructive">分析失败：{message.error}</p>
@@ -306,12 +318,16 @@ export function WorkbenchPage() {
         </div>
       </div>
 
-      <SqlSheet
-        open={Boolean(sql)}
-        onOpenChange={(open) => !open && setSql(null)}
-        title={sql?.title || "SQL 溯源"}
-        entries={sql?.entries || []}
-      />
+      {sql && (
+        <Suspense fallback={null}>
+          <SqlSheet
+            open
+            onOpenChange={(open) => !open && setSql(null)}
+            title={sql.title}
+            entries={sql.entries}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

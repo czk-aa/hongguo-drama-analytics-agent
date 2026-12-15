@@ -1,5 +1,5 @@
 import { Download, RefreshCw, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { AlertList } from "@/components/dashboard/alert-list";
@@ -8,12 +8,16 @@ import { DataTableCard } from "@/components/dashboard/data-table-card";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { PredictionCard } from "@/components/dashboard/prediction-card";
 import { TrendCard } from "@/components/dashboard/trend-card";
-import { SqlSheet, type SqlEntry } from "@/components/sql-sheet";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { api } from "@/lib/api";
+import type { SqlEntry } from "@/components/sql-sheet";
 import type { DashboardData, DashboardIndex, DashTable, Kpi, Trend } from "@/types";
+
+const SqlSheet = lazy(() =>
+  import("@/components/sql-sheet").then((module) => ({ default: module.SqlSheet })),
+);
 
 interface SqlView {
   title: string;
@@ -278,13 +282,17 @@ export function DashboardsPage() {
         </>
       )}
 
-      <SqlSheet
-        open={Boolean(sqlView)}
-        onOpenChange={(open) => !open && setSqlView(null)}
-        title={sqlView?.title || "SQL 溯源"}
-        description={sqlView?.description}
-        entries={sqlView?.entries || []}
-      />
+      {sqlView && (
+        <Suspense fallback={null}>
+          <SqlSheet
+            open
+            onOpenChange={(open) => !open && setSqlView(null)}
+            title={sqlView.title}
+            description={sqlView.description}
+            entries={sqlView.entries}
+          />
+        </Suspense>
+      )}
     </div>
   );
 }

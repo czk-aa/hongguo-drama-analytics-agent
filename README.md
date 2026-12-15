@@ -80,6 +80,7 @@ pwsh scripts/dev.ps1 demo
 - 技术栈：Vite + React 19 + TypeScript + Tailwind CSS + shadcn/ui（Radix）+ Magic UI + Recharts。
 - 源码在 `web/`，构建产物在 `api/static/web/`，运行期不需要 Node。
 - 特性：SSE 流式阶段、亮/暗色主题、390px 响应式、KPI 骨架屏、图表 Resize 自适应、SQL 抽屉、SEO 友好的静态入口。
+- 按需加载：路由、回答组件、SQL 抽屉均使用 `React.lazy` 拆包；首屏 JS 从约 960KB 降到约 408KB（gzip 约 141KB），Recharts 在问答/看板出现时才加载。
 - 路由：`/app/`（工作台）、`/app/dashboards`（看板）；FastAPI 负责 SPA 回退，直接刷新子路由不会 404。
 
 ## 3 分钟演示脚本

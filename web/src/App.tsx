@@ -1,9 +1,15 @@
+import { lazy } from "react";
 import { BrowserRouter, Route, Routes } from "react-router-dom";
 
 import { AppLayout } from "@/components/app-layout";
 import { ThemeProvider } from "@/components/theme-provider";
-import { DashboardsPage } from "@/pages/dashboards";
-import { WorkbenchPage } from "@/pages/workbench";
+
+const WorkbenchPage = lazy(() =>
+  import("@/pages/workbench").then((module) => ({ default: module.WorkbenchPage })),
+);
+const DashboardsPage = lazy(() =>
+  import("@/pages/dashboards").then((module) => ({ default: module.DashboardsPage })),
+);
 
 export default function App() {
   return (
