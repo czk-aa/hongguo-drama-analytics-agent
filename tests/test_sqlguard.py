@@ -55,6 +55,11 @@ def test_malicious_sql_is_blocked(sql: str) -> None:
     assert result.errors
 
 
+def test_malicious_corpus_keeps_acceptance_size() -> None:
+    """验收要求 20 条注入样本 100% 拦截，语料缩水时先在这里失败。"""
+    assert len(MALICIOUS) >= 20
+
+
 @pytest.mark.parametrize("sql", LEGIT)
 def test_legit_sql_passes(sql: str) -> None:
     result = check(sql, today="2026-01-30")
