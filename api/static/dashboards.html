@@ -334,6 +334,18 @@
     0% { background-position: 200% 0; }
     100% { background-position: -200% 0; }
   }
+  .skeleton .sk-line {
+    height: 12px;
+    border-radius: 999px;
+    background: linear-gradient(90deg, var(--soft), var(--line), var(--soft));
+    background-size: 200% 100%;
+    animation: shimmer 1.4s ease-in-out infinite;
+  }
+  .skeleton .sk-line + .sk-line { margin-top: 10px; }
+  .skeleton .sk-label { width: 46%; }
+  .skeleton .sk-value { width: 64%; height: 26px; }
+  .skeleton .sk-sub { width: 34%; height: 10px; }
+  .card.skeleton { pointer-events: none; }
   .loading {
     position: fixed;
     top: 0;
@@ -531,9 +543,11 @@ function renderTabs() {
     btn.addEventListener('click', () => {
       if (state.key === dash.key) return;
       state.key = dash.key;
+      document.getElementById('title').textContent = dash.title;
+      document.getElementById('subtitle').textContent = '';
       history.replaceState(null, '', '#' + dash.key);
       renderTabs();
-      loadDashboard();
+      loadDashboard(true);
     });
     tabsEl.appendChild(btn);
   }
@@ -791,7 +805,35 @@ function renderPrediction(data) {
   box.appendChild(card);
 }
 
-async function loadDashboard() {
+function renderSkeletons() {
+  kpisEl.innerHTML = '';
+  kpisEl.setAttribute('aria-busy', 'true');
+  for (let i = 0; i < 3; i += 1) {
+    const card = el('div', 'kpi skeleton');
+    card.setAttribute('aria-hidden', 'true');
+    card.append(el('div', 'sk-line sk-label'), el('div', 'sk-line sk-value'), el('div', 'sk-line sk-sub'));
+    kpisEl.appendChild(card);
+  }
+  trendsEl.innerHTML = '';
+  trendsEl.setAttribute('aria-busy', 'true');
+  for (let i = 0; i < 2; i += 1) {
+    const card = el('div', 'card skeleton');
+    card.setAttribute('aria-hidden', 'true');
+    const head = el('div', 'card-head');
+    head.appendChild(el('div', 'sk-line sk-label'));
+    card.append(head, el('div', 'chart'));
+    trendsEl.appendChild(card);
+  }
+  tablesEl.innerHTML = '';
+  document.getElementById('tableTitle').style.display = 'none';
+  document.getElementById('alerts').innerHTML = '';
+  document.getElementById('alertTitle').style.display = 'none';
+  document.getElementById('predictions').innerHTML = '';
+  document.getElementById('predictTitle').style.display = 'none';
+}
+
+async function loadDashboard(showSkeleton = false) {
+  if (showSkeleton) renderSkeletons();
   loadingEl.classList.add('on');
   document.getElementById('export').href = `/api/report?days=${state.days}&format=html`;
   try {
@@ -831,6 +873,8 @@ async function loadDashboard() {
     tablesEl.appendChild(box);
   } finally {
     loadingEl.classList.remove('on');
+    kpisEl.removeAttribute('aria-busy');
+    trendsEl.removeAttribute('aria-busy');
   }
 }
 
@@ -850,7 +894,7 @@ async function init() {
   }
   history.replaceState(null, '', '#' + state.key);
   renderTabs();
-  await loadDashboard();
+  await loadDashboard(true);
 }
 
 document.getElementById('days').addEventListener('change', (event) => {
