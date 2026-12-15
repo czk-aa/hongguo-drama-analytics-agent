@@ -1,12 +1,14 @@
-import { Moon, Sun } from "lucide-react";
+import { LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
-import { Link, NavLink } from "react-router-dom";
+import { Link, NavLink, useNavigate } from "react-router-dom";
 
 import { useTheme } from "@/components/theme-provider";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { roleLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Health } from "@/types";
+import type { Health, Session } from "@/types";
 
 const navItems = [
   { to: "/", label: "对话工作台", end: true },
@@ -15,7 +17,9 @@ const navItems = [
 
 export function SiteHeader() {
   const { resolved, toggle } = useTheme();
+  const navigate = useNavigate();
   const [health, setHealth] = useState<Health | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -24,8 +28,27 @@ export function SiteHeader() {
       .health(controller.signal)
       .then(setHealth)
       .catch(() => setFailed(true));
+    api
+      .session(controller.signal)
+      .then(setSession)
+      .catch(() => setSession(null));
     return () => controller.abort();
   }, []);
+
+  const logout = async () => {
+    try {
+      await api.logout();
+    } finally {
+      navigate("/login", { replace: true });
+    }
+  };
+
+  const signedIn = Boolean(session?.auth && session.authenticated);
+  const identity = session
+    ? session.name && session.name !== roleLabel(session.role)
+      ? `${session.name} · ${roleLabel(session.role)}`
+      : roleLabel(session.role)
+    : "";
 
   const meta = failed
     ? "服务连接失败"
@@ -72,6 +95,27 @@ export function SiteHeader() {
 
         <div className="ml-auto flex items-center gap-3">
           <span className="hidden text-[11px] text-muted-foreground md:inline">{meta}</span>
+          {signedIn && session && (
+            <div className="flex items-center gap-1.5">
+              <Badge
+                variant="secondary"
+                className="hidden h-7 items-center gap-1 bg-muted/60 text-[10px] font-normal sm:inline-flex"
+              >
+                <ShieldCheck className="h-3 w-3 text-emerald-500" />
+                {identity}
+                {session.scoped && ` · 渠道 ${session.channels.join("/")}`}
+              </Badge>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void logout()}
+                className="h-8 gap-1 px-2 text-xs text-muted-foreground hover:text-foreground"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                退出
+              </Button>
+            </div>
+          )}
           <Button
             variant="outline"
             size="icon"

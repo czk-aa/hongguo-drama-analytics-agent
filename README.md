@@ -17,7 +17,7 @@
 | 主题看板 | 6 个（大盘/内容/增长/变现/投放/新剧预测） | 每块数字带 SQL |
 | 异常告警 | 看板顶部告警条 + 归因 | 与问答同一判定 |
 | 运营报告 | 一键导出 HTML/Markdown/JSON | 结论句必带本期数字 |
-| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 270 测试，核心覆盖率 76% |
+| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 275 测试，核心覆盖率 76% |
 
 ## 架构
 
@@ -80,6 +80,7 @@ pwsh scripts/dev.ps1 lake-verify        # 校验 4 张关键表是否齐全
 - 对话工作台：`http://127.0.0.1:8000/app/`
 - 带问题直达：`http://127.0.0.1:8000/app/?q=最近7天各渠道的完播率`
 - 主题看板：`http://127.0.0.1:8000/app/dashboards#monetization`
+- 登录页：`http://127.0.0.1:8000/app/login`（开启鉴权时未登录会自动跳转，登录后回到原地址）
 - 运营报告：`pwsh scripts/dev.ps1 report`（或页面右上角「导出报告」）
 - 运行指标：`GET /api/metrics`（开启鉴权后需 admin 令牌）
 
@@ -88,8 +89,9 @@ pwsh scripts/dev.ps1 lake-verify        # 校验 4 张关键表是否齐全
 - 技术栈：Vite + React 19 + TypeScript + Tailwind CSS + shadcn/ui（Radix）+ Magic UI + 自研 SVG 图表（单调三次插值 + ResizeObserver，无图表库依赖）。
 - 源码在 `web/`，构建产物在 `api/static/web/`，运行期不需要 Node。
 - 特性：SSE 流式阶段、亮/暗色主题、390px 响应式、KPI 骨架屏、图表 Resize 自适应、SQL 抽屉、SEO 友好的静态入口。
-- 按需加载：路由、回答组件、SQL 抽屉均使用 `React.lazy` 拆包；首屏 JS 约 417KB（gzip 约 141KB），看板首开约 353KB（此前图表库单包就有 412KB）。图表支持悬停对比、80% 预测区间带与暗色主题。
-- 路由：`/app/`（工作台）、`/app/dashboards`（看板）；FastAPI 负责 SPA 回退，直接刷新子路由不会 404。
+- 按需加载：路由、回答组件、SQL 抽屉均使用 `React.lazy` 拆包；首屏 JS 约 411KB（gzip 约 142KB），登录页单独 8KB chunk，看板首开约 353KB（此前图表库单包就有 412KB）。图表支持悬停对比、80% 预测区间带与暗色主题。
+- 登录与守卫：`/app/login` 为令牌登录页，登录态写 HttpOnly Cookie（7 天），`RequireSession` 负责未登录跳转与 `next` 回跳；页面右上角显示角色徽章与「退出」。
+- 路由：`/app/`（工作台）、`/app/dashboards`（看板）、`/app/login`（登录）；FastAPI 负责 SPA 回退，直接刷新子路由不会 404。
 
 ## 3 分钟演示脚本
 
@@ -114,7 +116,7 @@ pwsh scripts/dev.ps1 lake-verify        # 校验 4 张关键表是否齐全
 | 异常注入召回 | 60/60 = 100% | 下跌 30% / 上涨 40%，按日期命中 |
 | 干净序列日均误报 | 0.07 | 30 天 × 6 指标，仅 2 条真实信号 |
 | DAU 预测 MAPE | 0.5% | walk-forward 2 折 × 7 天 |
-| 测试 / 覆盖率 | 270 passed / 76% | `make coverage`（门槛 70%） |
+| 测试 / 覆盖率 | 275 passed / 76% | `make coverage`（门槛 70%） |
 
 ## 安全与行级隔离
 
@@ -125,7 +127,7 @@ $env:API_KEYS='{"tok-viewer":{"role":"viewer"},"tok-analyst":{"role":"analyst","
 ```
 
 - 角色：`viewer` 看板/报告、`analyst` 加问答、`admin` 加 `/api/metrics`。
-- 请求头 `X-API-Key: <token>`；浏览器可用 `?token=<token>` 种 Cookie。
+- 登录：页面 `/app/login` 输入令牌 → `POST /api/auth/login` 写入 HttpOnly Cookie；也支持请求头 `X-API-Key: <token>` 与 `?token=<token>`。`GET /api/auth/session` 供前端守卫判断登录态，`POST /api/auth/logout` 清除 Cookie。
 - 渠道范围是**行级隔离**：查询强制 `channel_id IN (...)`；预测/归因/临时取数/报告等全站级能力直接拒绝，避免「假过滤」。
 
 ## 监控
@@ -148,7 +150,7 @@ report/       运营报告（HTML/Markdown/JSON + SVG）
 api/          FastAPI 工作台、鉴权、监控指标
 eval/         Golden Set 与注入式异常评估
 web/          新版 React SPA（Vite + shadcn/ui + Magic UI + 自研 SVG 图表）
-tests/        270 条单元/集成测试
+tests/        275 条单元/集成测试
 scripts/      dev.ps1、指标校验、指标快照、数据湖快照
 ```
 
@@ -167,7 +169,7 @@ scripts/      dev.ps1、指标校验、指标快照、数据湖快照
 ## 已知限制
 
 - 数据是仿真的；真实数据只能通过 `ingest` 契约导入，没有爬虫。
-- 前端为 React SPA（`/app`），未做登录页；令牌通过请求头或 `?token=` 传入。
+- 登录是令牌制而非账号体系：没有注册与找回，令牌由部署方通过 `API_KEYS` 下发，登录态为 7 天 HttpOnly Cookie。
 - 指标预测只覆盖 6 个大盘指标白名单；剧集级与 ROI 类不做外推。
 - 当前未接 Airflow 实际调度（有 Docker Compose 与 DAG 骨架），本地用脚本串行。
 - Golden Set 200 条已覆盖 42 个指标与全部路由；90 日 LTV 类指标需要更长数据窗口，当前自动跳过。

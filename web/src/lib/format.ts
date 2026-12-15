@@ -48,6 +48,16 @@ const CHART_LABELS: Record<string, string> = {
   none: "无图表",
 };
 
+const ROLE_LABELS: Record<string, string> = {
+  viewer: "只读",
+  analyst: "分析师",
+  admin: "管理员",
+};
+
+export function roleLabel(key?: string | null): string {
+  return ROLE_LABELS[key || ""] || key || "未知角色";
+}
+
 export function columnLabel(key: string): string {
   return COLUMN_LABELS[key] || key;
 }

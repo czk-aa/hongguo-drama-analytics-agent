@@ -3,11 +3,23 @@ import type {
   DashboardData,
   DashboardIndex,
   Health,
+  Session,
   StageEvent,
 } from "@/types";
 
-async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal, headers: { Accept: "application/json" } });
+function redirectToLogin() {
+  if (window.location.pathname.startsWith("/app/login")) return;
+  const next = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  window.location.replace(`/app/login?next=${encodeURIComponent(next)}`);
+}
+
+async function fetchJson<T>(url: string, signal?: AbortSignal, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, {
+    ...init,
+    signal,
+    headers: { Accept: "application/json", ...(init?.headers || {}) },
+  });
+  if (response.status === 401) redirectToLogin();
   if (!response.ok) {
     let detail = response.statusText;
     try {
@@ -23,6 +35,14 @@ async function fetchJson<T>(url: string, signal?: AbortSignal): Promise<T> {
 
 export const api = {
   health: (signal?: AbortSignal) => fetchJson<Health>("/api/health", signal),
+  session: (signal?: AbortSignal) => fetchJson<Session>("/api/auth/session", signal),
+  login: (token: string) =>
+    fetchJson<Session>("/api/auth/login", undefined, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    }),
+  logout: () => fetchJson<{ ok: boolean }>("/api/auth/logout", undefined, { method: "POST" }),
   dashboards: (signal?: AbortSignal) => fetchJson<DashboardIndex[]>("/api/dashboards", signal),
   dashboard: (key: string, days: number, signal?: AbortSignal) =>
     fetchJson<DashboardData>(`/api/dashboard/${encodeURIComponent(key)}?days=${days}`, signal),
@@ -61,6 +81,7 @@ export async function askStream(
     signal,
   });
   if (!response.ok) {
+    if (response.status === 401) redirectToLogin();
     let detail = response.statusText;
     try {
       const body = (await response.json()) as { detail?: string };

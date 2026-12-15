@@ -28,6 +28,15 @@ def client(e2e_lake: Path):
         yield test_client
 
 
+@pytest.fixture()
+def auth_client(e2e_lake: Path):
+    """每个用例独立 Cookie，避免登录态在用例间串味。"""
+    principals = load_principals(json.dumps(KEYS))
+    app = create_app(lake=e2e_lake, today=TODAY, use_llm=False, api_keys=principals)
+    with TestClient(app) as test_client:
+        yield test_client
+
+
 def _auth(token: str) -> dict[str, str]:
     return {"X-API-Key": token}
 
@@ -116,6 +125,51 @@ def test_query_token_sets_cookie(client: TestClient) -> None:
     resp = client.get("/api/dashboards?token=tok-viewer")
     assert resp.status_code == 200
     assert resp.cookies.get("api_token") == "tok-viewer"
+
+
+def test_session_is_public_and_reports_anonymous(auth_client: TestClient) -> None:
+    data = auth_client.get("/api/auth/session").json()
+    assert data["auth"] is True
+    assert data["authenticated"] is False
+    assert data["role"] is None
+
+
+def test_login_sets_cookie_then_logout_clears_it(auth_client: TestClient) -> None:
+    resp = auth_client.post("/api/auth/login", json={"token": "tok-analyst"})
+    assert resp.status_code == 200
+    assert resp.json()["authenticated"] is True
+    assert resp.json()["role"] == "analyst"
+    assert resp.cookies.get("api_token") == "tok-analyst"
+
+    # Cookie 足以通过鉴权，不需要再带请求头
+    assert auth_client.get("/api/auth/session").json()["authenticated"] is True
+    assert auth_client.get("/api/dashboards").status_code == 200
+
+    assert auth_client.post("/api/auth/logout").json()["ok"] is True
+    assert auth_client.get("/api/auth/session").json()["authenticated"] is False
+    assert auth_client.get("/api/dashboards").status_code == 401
+
+
+def test_login_rejects_bad_token(auth_client: TestClient) -> None:
+    resp = auth_client.post("/api/auth/login", json={"token": "nope"})
+    assert resp.status_code == 401
+    assert "无效" in resp.json()["detail"]
+    assert auth_client.get("/api/auth/session").json()["authenticated"] is False
+
+
+def test_login_exposes_scoped_channels(auth_client: TestClient) -> None:
+    data = auth_client.post("/api/auth/login", json={"token": "tok-scoped"}).json()
+    assert data["scoped"] is True
+    assert data["channels"] == ["1"]
+
+
+def test_login_when_auth_disabled_enters_directly(e2e_lake: Path) -> None:
+    app = create_app(lake=e2e_lake, today=TODAY, use_llm=False, api_keys={})
+    with TestClient(app) as open_app:
+        assert open_app.get("/api/auth/session").json()["auth"] is False
+        data = open_app.post("/api/auth/login", json={"token": "anything"}).json()
+        assert data["auth"] is False
+        assert data["authenticated"] is True
 
 
 def test_invalid_api_keys_configuration() -> None:

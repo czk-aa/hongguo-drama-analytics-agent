@@ -22,7 +22,13 @@ from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, HTTPException, Query, Request
-from fastapi.responses import FileResponse, RedirectResponse, Response, StreamingResponse
+from fastapi.responses import (
+    FileResponse,
+    JSONResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -84,6 +90,10 @@ STAGE_FIELDS: dict[str, tuple[str, ...]] = {
 
 class AskRequest(BaseModel):
     question: str
+
+
+class LoginRequest(BaseModel):
+    token: str
 
 
 def _sse(event: str, data: dict[str, Any]) -> str:
@@ -216,6 +226,75 @@ def create_app(
             "metric_count": len(agent.metrics),
             "auth": bool(principals),
         }
+
+    def _session_of(principal: Principal) -> dict[str, Any]:
+        return {
+            "auth": True,
+            "authenticated": True,
+            "name": principal.name,
+            "role": principal.role,
+            "channels": list(principal.channels),
+            "scoped": principal.scoped,
+        }
+
+    def _session_payload(request: Request) -> dict[str, Any]:
+        if not principals:
+            return {
+                "auth": False,
+                "authenticated": True,
+                "name": "local",
+                "role": "admin",
+                "channels": [],
+                "scoped": False,
+            }
+        token = request.headers.get("X-API-Key") or request.cookies.get("api_token")
+        principal = principals.get(token or "")
+        if principal is None:
+            return {
+                "auth": True,
+                "authenticated": False,
+                "name": None,
+                "role": None,
+                "channels": [],
+                "scoped": False,
+            }
+        return _session_of(principal)
+
+    @app.get("/api/auth/session")
+    def auth_session(request: Request) -> Response:
+        """登录页与路由守卫用：永远 200，用 authenticated 区分是否已登录。"""
+        return JSONResponse(_session_payload(request), headers={"Cache-Control": "no-store"})
+
+    @app.post("/api/auth/login")
+    def auth_login(payload: LoginRequest) -> Response:
+        if not principals:
+            return JSONResponse(
+                {
+                    "auth": False,
+                    "authenticated": True,
+                    "name": "local",
+                    "role": "admin",
+                    "channels": [],
+                    "scoped": False,
+                },
+                headers={"Cache-Control": "no-store"},
+            )
+        token = payload.token.strip()
+        principal = principals.get(token)
+        if principal is None:
+            raise HTTPException(status_code=401, detail="令牌无效，请检查后重试")
+        response = JSONResponse(_session_of(principal), headers={"Cache-Control": "no-store"})
+        # 与 ?token= 同一枚 Cookie：后续请求由浏览器自动带上，前端不存令牌
+        response.set_cookie(
+            "api_token", token, httponly=True, samesite="lax", max_age=7 * 24 * 3600
+        )
+        return response
+
+    @app.post("/api/auth/logout")
+    def auth_logout() -> Response:
+        response = JSONResponse({"ok": True}, headers={"Cache-Control": "no-store"})
+        response.delete_cookie("api_token")
+        return response
 
     @app.get("/api/metrics")
     def metrics_snapshot(request: Request) -> dict[str, Any]:

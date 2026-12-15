@@ -6,6 +6,15 @@ export interface Health {
   auth: boolean;
 }
 
+export interface Session {
+  auth: boolean;
+  authenticated: boolean;
+  name: string | null;
+  role: string | null;
+  channels: string[];
+  scoped: boolean;
+}
+
 export interface DashboardIndex {
   key: string;
   title: string;
