@@ -41,3 +41,8 @@ out/
 Thumbs.db
 .idea/
 .vscode/
+
+# 本地 AI / IDE 工具与临时截图
+.trae/
+.screenshots/
+
