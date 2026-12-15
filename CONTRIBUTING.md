@@ -71,9 +71,9 @@ CI 会在 Ubuntu 与 Windows 上跑字典校验、lint、测试与覆盖率门�
 
 ## 分支与 PR
 
-- 从 `master` 切功能分支：`feat/xxx`、`fix/xxx`、`docs/xxx`。
+- 从 `main` 切功能分支：`feat/xxx`、`fix/xxx`、`docs/xxx`。
 - 一个 PR 只做一件事；避免混入无关的格式化改动。
-- 提交前请先 rebase 到最新 `master`，保持历史线性。
+- 提交前请先 rebase 到最新 `main`，保持历史线性。
 
 ## 反馈与讨论
 
