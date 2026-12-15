@@ -1,17 +1,6 @@
-import {
-  CartesianGrid,
-  ComposedChart,
-  Line,
-  ResponsiveContainer,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from "recharts";
-
-import { ChartTooltip } from "@/components/charts/chart-tooltip";
 import { AnswerBarChart } from "@/components/charts/answer-bar-chart";
+import { LineChart } from "@/components/charts/line-chart";
 import { TrendChart } from "@/components/charts/trend-chart";
-import { fmtAxis, shortDate } from "@/lib/format";
 import type { AskDone, Trend } from "@/types";
 
 interface BandPoint {
@@ -25,6 +14,8 @@ interface BandPoint {
 function forecastData(done: AskDone): BandPoint[] {
   const map = new Map<string, BandPoint>();
   for (const point of done.series || []) {
+    const kind = (point as typeof point & { kind?: string }).kind;
+    if (kind === "预测") continue;
     map.set(point.dt, { dt: point.dt, actual: Number(point.value) });
   }
   for (const row of done.rows || []) {
@@ -71,52 +62,33 @@ export function AnswerChart({ done }: { done: AskDone }) {
   if (type === "line_band") {
     const data = forecastData(done);
     if (!data.length) return null;
+    const latest = data[data.length - 1]?.dt;
     return (
-      <div className="h-[240px] w-full">
-        <ResponsiveContainer width="100%" height="100%">
-          <ComposedChart data={data} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}>
-            <CartesianGrid vertical={false} stroke="hsl(var(--border))" strokeDasharray="3 3" />
-            <XAxis
-              dataKey="dt"
-              tickFormatter={shortDate}
-              tickLine={false}
-              axisLine={false}
-              tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }}
-              minTickGap={24}
-            />
-            <YAxis
-              width={54}
-              domain={["auto", "auto"]}
-              tickFormatter={(value) => fmtAxis(Number(value), unit)}
-              tickLine={false}
-              axisLine={false}
-              tick={{ fill: "hsl(var(--muted-foreground))", fontSize: 10 }}
-            />
-            <Tooltip content={<ChartTooltip unit={unit} />} />
-            <Line
-              type="monotone"
-              dataKey="actual"
-              name="实际"
-              stroke="hsl(var(--muted-foreground))"
-              strokeWidth={2}
-              dot={false}
-              connectNulls
-              animationDuration={600}
-            />
-            <Line
-              type="monotone"
-              dataKey="forecast"
-              name="预测"
-              stroke="hsl(var(--primary))"
-              strokeWidth={2}
-              strokeDasharray="5 4"
-              dot={false}
-              connectNulls
-              animationDuration={600}
-            />
-          </ComposedChart>
-        </ResponsiveContainer>
-      </div>
+      <LineChart
+        height={240}
+        labels={data.map((point) => point.dt)}
+        series={[
+          {
+            key: "actual",
+            name: "实际",
+            values: data.map((point) => (typeof point.actual === "number" ? point.actual : null)),
+            color: "hsl(var(--muted-foreground))",
+          },
+          {
+            key: "forecast",
+            name: "预测",
+            values: data.map((point) => (typeof point.forecast === "number" ? point.forecast : null)),
+            color: "hsl(var(--primary))",
+            dashed: true,
+          },
+        ]}
+        unit={unit}
+        band={{
+          lower: data.map((point) => (typeof point.lo80 === "number" ? point.lo80 : null)),
+          upper: data.map((point) => (typeof point.hi80 === "number" ? point.hi80 : null)),
+        }}
+        ariaLabel={`实际值与预测值对比折线图，截止 ${latest || "最新日期"}`}
+      />
     );
   }
 

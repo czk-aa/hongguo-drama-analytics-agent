@@ -44,7 +44,7 @@ flowchart LR
   API --> MT[/api/metrics 监控]
 ```
 
-技术栈：Python 3.13 + DuckDB/Parquet（替代 ClickHouse/Spark，单机可复现）+ FastAPI + LangGraph + SQLGlot + 轻量规则/统计模型；前端为 Vite + React + TypeScript + Tailwind + shadcn/ui + Magic UI + Recharts。没有 Docker 也能全链路跑通。
+技术栈：Python 3.13 + DuckDB/Parquet（替代 ClickHouse/Spark，单机可复现）+ FastAPI + LangGraph + SQLGlot + 轻量规则/统计模型；前端为 Vite + React + TypeScript + Tailwind + shadcn/ui + Magic UI + 自研 SVG 图表。没有 Docker 也能全链路跑通。
 
 ## 快速开始
 
@@ -76,10 +76,10 @@ pwsh scripts/dev.ps1 demo
 
 ## 新版前端（React SPA）
 
-- 技术栈：Vite + React 19 + TypeScript + Tailwind CSS + shadcn/ui（Radix）+ Magic UI + Recharts。
+- 技术栈：Vite + React 19 + TypeScript + Tailwind CSS + shadcn/ui（Radix）+ Magic UI + 自研 SVG 图表（单调三次插值 + ResizeObserver，无图表库依赖）。
 - 源码在 `web/`，构建产物在 `api/static/web/`，运行期不需要 Node。
 - 特性：SSE 流式阶段、亮/暗色主题、390px 响应式、KPI 骨架屏、图表 Resize 自适应、SQL 抽屉、SEO 友好的静态入口。
-- 按需加载：路由、回答组件、SQL 抽屉均使用 `React.lazy` 拆包；首屏 JS 从约 960KB 降到约 408KB（gzip 约 141KB），Recharts 在问答/看板出现时才加载。
+- 按需加载：路由、回答组件、SQL 抽屉均使用 `React.lazy` 拆包；首屏 JS 约 417KB（gzip 约 141KB），看板首开约 353KB（此前图表库单包就有 412KB）。图表支持悬停对比、80% 预测区间带与暗色主题。
 - 路由：`/app/`（工作台）、`/app/dashboards`（看板）；FastAPI 负责 SPA 回退，直接刷新子路由不会 404。
 
 ## 3 分钟演示脚本
@@ -134,7 +134,7 @@ dashboards/   主题看板与告警区块
 report/       运营报告（HTML/Markdown/JSON + SVG）
 api/          FastAPI 工作台、鉴权、监控指标
 eval/         Golden Set 与注入式异常评估
-web/          新版 React SPA（Vite + shadcn/ui + Magic UI + Recharts）
+web/          新版 React SPA（Vite + shadcn/ui + Magic UI + 自研 SVG 图表）
 tests/        264 条单元/集成测试
 scripts/      dev.ps1、指标校验、快照
 ```
