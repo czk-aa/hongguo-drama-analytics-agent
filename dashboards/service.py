@@ -21,6 +21,7 @@ from agent.semantic import build_aggregate_sql, execute
 from anomaly.attribute import attribute as attribute_dimension
 from anomaly.attribute import pick_dimension
 from anomaly.detect import detect_series, load_series
+from report.svg import line_chart as svg_line_chart
 from semantic.format import DIM_LABELS, fmt_value
 from semantic.renderer import Metric
 
@@ -148,15 +149,21 @@ def _trend(
     problems = validate_spec(plan)
     if problems:
         plan = ChartPlan("table", {}, "spec 校验失败，降级为表格：" + "；".join(problems))
+    # 卡片标题已经展示指标名，图表内不再重复一遍标题；SVG 兜底同样不带标题
+    chart_spec = dict(plan.spec)
+    chart_spec.pop("title", None)
     return {
         "title": title or f"{metric.name}趋势",
         "metric_id": metric.metric_id,
         "name": metric.name,
         "unit": metric.unit,
         "rows": rows,
+        "svg": svg_line_chart(
+            rows, title=title or f"{metric.name}趋势", unit=metric.unit, show_title=False
+        ),
         "chart": {
             "chart_type": plan.chart_type,
-            "spec": plan.spec,
+            "spec": chart_spec,
             "valid": not problems,
         },
         "sql": sql,

@@ -242,6 +242,7 @@ class AnalysisAgent:
                 "columns": list(result.columns),
                 "rows": list(result.rows),
                 "row_count": result.row_count,
+                "unit": metric.unit,
                 "attempts": attempt + 1,
                 "per_day_mean": per_day_mean,
                 "guard": {"ok": guard.ok, "summary": guard.summary, "checks": list(guard.checks)},

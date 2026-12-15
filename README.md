@@ -63,6 +63,7 @@ pwsh scripts/dev.ps1 demo
 常用入口：
 
 - 对话工作台：`http://127.0.0.1:8000/`
+- 带问题直达：`http://127.0.0.1:8000/?q=最近7天各渠道的完播率`
 - 主题看板：`http://127.0.0.1:8000/dashboards#monetization`
 - 运营报告：`pwsh scripts/dev.ps1 report`（或页面右上角「导出报告」）
 - 运行指标：`GET /api/metrics`（开启鉴权后需 admin 令牌）

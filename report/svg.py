@@ -17,15 +17,20 @@ RIGHT = 18
 TOP = 32
 BOTTOM = 34
 ACCENT = "#d92b2b"
-GRID = "#e5e6eb"
-MUTED = "#86909c"
 
 
 def _nice(value: float, unit: str) -> str:
     return fmt_value(value, unit)
 
 
-def line_chart(points: list[dict], *, title: str, unit: str) -> str:
+def _title_text(title: str) -> str:
+    return (
+        f'<text x="{LEFT}" y="18" font-size="13" font-weight="600" fill="currentColor">'
+        f"{escape(title)}</text>"
+    )
+
+
+def line_chart(points: list[dict], *, title: str, unit: str, show_title: bool = True) -> str:
     values = [float(row["value"]) for row in points if row.get("value") is not None]
     if len(values) < 2:
         return '<p class="muted">数据点不足，未生成图表</p>'
@@ -34,18 +39,20 @@ def line_chart(points: list[dict], *, title: str, unit: str) -> str:
     span = (high - low) or max(abs(high), 1.0) * 0.1
     pad = span * 0.12
     low, high = low - pad, high + pad
+    top = TOP if show_title else 16
     plot_w = WIDTH - LEFT - RIGHT
-    plot_h = HEIGHT - TOP - BOTTOM
+    plot_h = HEIGHT - top - BOTTOM
     count = len(values)
 
     coords = []
     for index, value in enumerate(values):
         x = LEFT + plot_w * index / (count - 1)
-        y = TOP + plot_h * (1 - (value - low) / (high - low))
+        y = top + plot_h * (1 - (value - low) / (high - low))
         coords.append((x, y))
     polyline = " ".join(f"{x:.1f},{y:.1f}" for x, y in coords)
     dots = "".join(
-        f'<circle cx="{x:.1f}" cy="{y:.1f}" r="2.4" fill="{ACCENT}"/>' for x, y in coords
+        f'<circle class="accent-fill" cx="{x:.1f}" cy="{y:.1f}" r="2.4" fill="{ACCENT}"/>'
+        for x, y in coords
     )
 
     first_dt = str(points[0].get("dt", ""))[:10]
@@ -55,20 +62,22 @@ def line_chart(points: list[dict], *, title: str, unit: str) -> str:
 
     return (
         f'<svg viewBox="0 0 {WIDTH} {HEIGHT}" role="img" aria-label="{escape(title)}">'
-        f'<text x="{LEFT}" y="18" font-size="13" font-weight="600" fill="#1f2329">{escape(title)}</text>'
-        f'<line x1="{LEFT}" y1="{TOP + plot_h}" x2="{WIDTH - RIGHT}" y2="{TOP + plot_h}" '
-        f'stroke="{GRID}"/>'
-        f'<text x="{LEFT - 8}" y="{TOP + 4}" font-size="10" fill="{MUTED}" text-anchor="end">'
-        f"{escape(_nice(high, unit))}</text>"
-        f'<text x="{LEFT - 8}" y="{TOP + plot_h}" font-size="10" fill="{MUTED}" text-anchor="end">'
-        f"{escape(_nice(low, unit))}</text>"
-        f'<polyline points="{polyline}" fill="none" stroke="{ACCENT}" stroke-width="2"/>'
+        f"{_title_text(title) if show_title else ''}"
+        f'<line x1="{LEFT}" y1="{top + plot_h}" x2="{WIDTH - RIGHT}" y2="{top + plot_h}" '
+        f'stroke="currentColor" opacity="0.12"/>'
+        f'<text x="{LEFT - 8}" y="{top + 4}" font-size="11" fill="currentColor" '
+        f'opacity="0.55" text-anchor="end">{escape(_nice(high, unit))}</text>'
+        f'<text x="{LEFT - 8}" y="{top + plot_h}" font-size="11" fill="currentColor" '
+        f'opacity="0.55" text-anchor="end">{escape(_nice(low, unit))}</text>'
+        f'<polyline class="accent-stroke" points="{polyline}" fill="none" '
+        f'stroke="{ACCENT}" stroke-width="2"/>'
         f"{dots}"
-        f'<text x="{last_x:.1f}" y="{last_y - 8:.1f}" font-size="10" fill="{ACCENT}" '
-        f'text-anchor="end">{escape(_nice(last_value, unit))}</text>'
-        f'<text x="{LEFT}" y="{HEIGHT - 10}" font-size="10" fill="{MUTED}">{escape(first_dt)}</text>'
-        f'<text x="{WIDTH - RIGHT}" y="{HEIGHT - 10}" font-size="10" fill="{MUTED}" '
-        f'text-anchor="end">{escape(last_dt)}</text>'
+        f'<text class="accent-text" x="{last_x:.1f}" y="{last_y - 8:.1f}" font-size="11" '
+        f'fill="{ACCENT}" text-anchor="end">{escape(_nice(last_value, unit))}</text>'
+        f'<text x="{LEFT}" y="{HEIGHT - 10}" font-size="11" fill="currentColor" opacity="0.55">'
+        f"{escape(first_dt)}</text>"
+        f'<text x="{WIDTH - RIGHT}" y="{HEIGHT - 10}" font-size="11" fill="currentColor" '
+        f'opacity="0.55" text-anchor="end">{escape(last_dt)}</text>'
         "</svg>"
     )
 
@@ -94,16 +103,15 @@ def bar_chart(rows: list[dict], *, title: str, label_key: str, unit: str) -> str
         y = TOP + index * (bar_h + gap)
         width = max(plot_w * value / high, 2)
         bars.append(
-            f'<rect x="{label_w}" y="{y}" width="{width:.1f}" height="{bar_h}" rx="4" fill="{ACCENT}" '
-            'opacity="0.85"/>'
-            f'<text x="{label_w - 8}" y="{y + 14}" font-size="11" fill="#1f2329" '
+            f'<rect class="accent-fill" x="{label_w}" y="{y}" width="{width:.1f}" height="{bar_h}" '
+            f'rx="4" fill="{ACCENT}" opacity="0.85"/>'
+            f'<text x="{label_w - 8}" y="{y + 14}" font-size="11" fill="currentColor" '
             f'text-anchor="end">{escape(label[:14])}</text>'
-            f'<text x="{label_w + width + 6:.1f}" y="{y + 14}" font-size="11" fill="{MUTED}">'
-            f"{escape(_nice(value, unit))}</text>"
+            f'<text x="{label_w + width + 6:.1f}" y="{y + 14}" font-size="11" '
+            f'fill="currentColor" opacity="0.55">{escape(_nice(value, unit))}</text>'
         )
     return (
         f'<svg viewBox="0 0 {WIDTH} {height}" role="img" aria-label="{escape(title)}">'
-        f'<text x="12" y="18" font-size="13" font-weight="600" fill="#1f2329">{escape(title)}</text>'
-        + "".join(bars)
-        + "</svg>"
+        f'<text x="12" y="18" font-size="13" font-weight="600" fill="currentColor">'
+        f"{escape(title)}</text>" + "".join(bars) + "</svg>"
     )

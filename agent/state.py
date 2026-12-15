@@ -31,6 +31,7 @@ class AgentState(TypedDict, total=False):
     rows: list[dict[str, Any]]
     series: list[dict[str, Any]]
     row_count: int
+    unit: str
     attempts: int
     per_day_mean: bool
     prediction: dict[str, Any]

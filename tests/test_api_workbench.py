@@ -73,6 +73,7 @@ def test_ask_streams_pipeline_and_result(client: TestClient) -> None:
     assert done["sql"].lstrip().upper().startswith("SELECT")
     assert len(done["trace_id"]) == 12
     assert done["row_count"] >= 1
+    assert done["unit"] == "ratio"
 
 
 def test_ask_refusal_is_streamed_not_fabricated(client: TestClient) -> None:

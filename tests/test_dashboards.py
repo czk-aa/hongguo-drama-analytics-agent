@@ -81,6 +81,10 @@ def test_dashboard_builds_with_auditable_sql(dash: dict, con) -> None:
     for trend in data["trends"]:
         assert trend["rows"], f"{trend['metric_id']} 趋势无数据"
         assert trend["chart"]["valid"] is True
+        # 前端图表库不可用时用服务端 SVG 兜底，保证离线也有图
+        assert trend["svg"].startswith("<svg")
+        assert "<polyline" in trend["svg"]
+        assert "<script" not in trend["svg"]
         assert check(trend["sql"], today=END).ok
 
     for table in data["tables"]:

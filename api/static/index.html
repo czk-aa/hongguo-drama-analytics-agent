@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>红果短剧 · 数据分析工作台</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='%23d92b2b'/></svg>">
 <script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
 <script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
 <script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
@@ -71,7 +72,7 @@
   .examples { display: flex; flex-wrap: wrap; gap: 8px; }
   .examples button {
     border: 1px solid var(--line);
-    background: #fafbfc;
+    background: var(--soft);
     color: var(--text);
     border-radius: 999px;
     padding: 6px 14px;
@@ -102,7 +103,7 @@
     border: 1px solid var(--line);
     border-radius: 999px;
     padding: 2px 10px;
-    background: #fafbfc;
+    background: var(--soft);
   }
   .stage.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
   .stage.done { color: var(--ok); border-color: #c7ebdd; background: #f0fbf6; }
@@ -130,8 +131,10 @@
     border: 1px solid var(--line);
     padding: 6px 8px;
     text-align: left;
+    font-variant-numeric: tabular-nums;
   }
-  table.fallback th { background: #fafbfc; }
+  table.fallback th { background: var(--soft); color: var(--muted); font-weight: 500; }
+  table.fallback .num { text-align: right; }
   .composer {
     flex: none;
     background: var(--card);
@@ -269,6 +272,7 @@
     margin: 4px 0;
     white-space: pre-wrap;
   }
+  .chart-caption { font-size: 11px; color: var(--muted); margin: 14px 0 6px; letter-spacing: .02em; }
   .chart {
     background: var(--soft);
     border: 1px solid var(--line);
@@ -402,6 +406,46 @@ const ROUTE_LABELS = {
   unsupported: '拒答'
 };
 
+const CHART_LABELS = {
+  line: '折线',
+  bar: '柱状',
+  horizontal_bar: '横向条形',
+  kpi: '指标卡',
+  grouped_bar: '分组柱状',
+  heatmap: '热力图',
+  donut: '环形',
+  funnel: '漏斗',
+  dual_axis: '双轴',
+  line_band: '折线 + 区间带',
+  table: '数据表'
+};
+
+const COLUMN_LABELS = {
+  dt: '日期',
+  value: '数值',
+  channel_id: '渠道',
+  genre: '题材',
+  city_tier: '城市层级',
+  device_type: '设备类型',
+  pay_type: '付费类型',
+  drama_id: '剧集',
+  campaign_id: '投放计划',
+  action_type: '动作类型'
+};
+
+function fmtValue(value, unit) {
+  if (value === null || value === undefined) return '—';
+  const num = Number(value);
+  if (!isFinite(num)) return String(value);
+  if (unit === 'ratio') return (num * 100).toFixed(2) + '%';
+  if (unit === 'cnt') return num.toLocaleString('zh-CN', { maximumFractionDigits: 0 });
+  if (unit === 'cny') return '¥' + num.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  if (unit === 'sec') return num.toFixed(1) + ' 秒';
+  if (unit === 'times') return num.toFixed(2) + ' 次';
+  if (unit === 'days') return num.toFixed(1) + ' 天';
+  return Number.isInteger(num) ? String(num) : num.toFixed(4);
+}
+
 const chat = document.getElementById('chat');
 const form = document.getElementById('form');
 const input = document.getElementById('q');
@@ -531,17 +575,25 @@ function parseEvent(raw) {
   return data ? { event, data } : null;
 }
 
-function renderTable(container, rows, columns) {
+function renderTable(container, rows, columns, unit) {
   const table = el('table', 'fallback');
   const thead = document.createElement('thead');
   const tr = document.createElement('tr');
   const cols = columns && columns.length ? columns : Object.keys(rows[0] || {});
-  for (const col of cols) tr.appendChild(el('th', null, col));
+  for (const col of cols) {
+    const numeric = col === 'value' && unit;
+    tr.appendChild(el('th', numeric ? 'num' : '', COLUMN_LABELS[col] || col));
+  }
   thead.appendChild(tr);
   const tbody = document.createElement('tbody');
   for (const row of rows.slice(0, 30)) {
     const trb = document.createElement('tr');
-    for (const col of cols) trb.appendChild(el('td', null, String(row[col] ?? '—')));
+    for (const col of cols) {
+      const raw = row[col];
+      const numeric = col === 'value' && unit;
+      const text = numeric ? fmtValue(raw, unit) : String(raw ?? '—');
+      trb.appendChild(el('td', numeric ? 'num' : '', text));
+    }
     tbody.appendChild(trb);
   }
   table.append(thead, tbody);
@@ -553,7 +605,7 @@ async function renderChart(container, data) {
   if (!chart.spec || chart.chart_type === 'none') return;
   const rows = (data.rows || []).length ? data.rows : (data.series || []);
   if (typeof vegaEmbed === 'undefined') {
-    renderTable(container, rows, data.columns);
+    renderTable(container, rows, data.columns, data.unit);
     container.appendChild(el('div', 'hint', '图表库未加载，已降级为表格'));
     return;
   }
@@ -568,18 +620,23 @@ async function renderChart(container, data) {
     });
   } catch (err) {
     container.innerHTML = '';
-    renderTable(container, rows, data.columns);
+    renderTable(container, rows, data.columns, data.unit);
     container.appendChild(el('div', 'hint', '图表渲染失败，已降级为表格'));
   }
 }
 
-async function renderFinal(card, data) {
+async function renderFinal(card, data, startedAt) {
   const route = ROUTE_LABELS[data.route] || data.route || '未知';
   const confidence = typeof data.confidence === 'number' ? Math.round(data.confidence * 100) + '%' : '—';
   const metric = data.metric_name ? ` · ${data.metric_name}` : '';
-  card.routeLine.textContent = `路径 ${route}${metric} · 置信度 ${confidence} · ${data.route_reason || ''}`;
+  const elapsed = startedAt ? ` · 用时 ${((performance.now() - startedAt) / 1000).toFixed(1)}s` : '';
+  card.routeLine.textContent = `路径 ${route}${metric} · 置信度 ${confidence}${elapsed} · ${data.route_reason || ''}`;
   renderAnswer(card.answer, data.answer || '（无答案）');
 
+  const chart = data.chart || {};
+  if (chart.chart_type && chart.chart_type !== 'none') {
+    card.body.appendChild(el('div', 'chart-caption', `图表 · ${CHART_LABELS[chart.chart_type] || chart.chart_type}`));
+  }
   const chartBox = el('div', 'chart');
   card.body.appendChild(chartBox);
   await renderChart(chartBox, data);
@@ -592,8 +649,6 @@ async function renderFinal(card, data) {
       list.appendChild(el('li', issue.level, `[${issue.level === 'error' ? '错误' : '提示'}] ${issue.message}`));
     }
     card.body.appendChild(list);
-  } else if (data.route === 'metric') {
-    card.body.appendChild(el('div', 'hint', '自检通过：数值在合理区间、样本量满足要求'));
   }
 
   if (data.sql) {
@@ -633,6 +688,7 @@ async function ask(question) {
   sendBtn.disabled = true;
   sendBtn.textContent = '分析中…';
   input.disabled = true;
+  const startedAt = performance.now();
 
   try {
     const resp = await fetch('/api/ask', {
@@ -664,7 +720,7 @@ async function ask(question) {
           if (evt.data.answer) card.answer.textContent = evt.data.answer;
         } else if (evt.event === 'done') {
           finished = true;
-          await renderFinal(card, evt.data);
+          await renderFinal(card, evt.data, startedAt);
         } else if (evt.event === 'error') {
           finished = true;
           card.answer.className = 'answer error-text';
@@ -697,7 +753,13 @@ form.addEventListener('submit', (event) => {
 });
 
 loadHealth();
-input.focus();
+const preset = new URLSearchParams(location.search).get('q');
+if (preset) {
+  input.value = preset.trim();
+  form.requestSubmit();
+} else {
+  input.focus();
+}
 </script>
 </body>
 </html>

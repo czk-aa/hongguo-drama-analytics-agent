@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>红果短剧 · 主题看板</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='12' fill='%23d92b2b'/></svg>">
 <script src="https://cdn.jsdelivr.net/npm/vega@5"></script>
 <script src="https://cdn.jsdelivr.net/npm/vega-lite@5"></script>
 <script src="https://cdn.jsdelivr.net/npm/vega-embed@6"></script>
@@ -18,6 +19,10 @@
     --accent-soft: #fdeaea;
     --ok: #1d9e6f;
     --shadow: 0 1px 2px rgba(15, 23, 42, .04);
+    --soft: #fafbfc;
+    --ok-soft: #eafaf3;
+    --warn-soft: #fff7e8;
+    --muted-soft: #f2f3f5;
   }
   * { box-sizing: border-box; }
   body {
@@ -61,7 +66,7 @@
   .tabs { display: flex; gap: 6px; flex-wrap: wrap; }
   .tabs button {
     border: 1px solid var(--line);
-    background: #fafbfc;
+    background: var(--soft);
     border-radius: 999px;
     padding: 6px 16px;
     font-size: 13px;
@@ -74,13 +79,13 @@
     border: 1px solid var(--line);
     border-radius: 8px;
     padding: 6px 10px;
-    background: #fff;
+    background: var(--card);
     font-size: 13px;
     color: var(--text);
   }
   #refresh {
     border: 1px solid var(--line);
-    background: #fff;
+    background: var(--card);
     border-radius: 8px;
     padding: 6px 14px;
     cursor: pointer;
@@ -89,7 +94,7 @@
   #refresh:hover { border-color: var(--accent); color: var(--accent); }
   .export-btn {
     border: 1px solid var(--line);
-    background: #fff;
+    background: var(--card);
     color: var(--text);
     padding: 5px 10px;
     border-radius: 8px;
@@ -147,7 +152,7 @@
     border: 1px solid var(--line);
     border-radius: 999px;
     padding: 2px 10px;
-    background: #fafbfc;
+    background: var(--soft);
   }
   .verified { color: var(--muted); font-size: 12px; margin: 4px 0 12px; line-height: 1.6; }
   .alert-bar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
@@ -177,9 +182,9 @@
     line-height: 1.6;
   }
   table.data td.prob { font-weight: 600; color: var(--accent); }
-  .tag-ok { color: var(--ok); background: #eafaf3; }
-  .tag-bad { color: var(--muted); background: #f2f3f5; }
-  .tag-pending { color: #d97706; background: #fff7e8; }
+  .tag-ok { color: var(--ok); background: var(--ok-soft); }
+  .tag-bad { color: var(--muted); background: var(--muted-soft); }
+  .tag-pending { color: #d97706; background: var(--warn-soft); }
   .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(430px, 1fr)); gap: 14px; }
   .card {
     background: var(--card);
@@ -192,6 +197,10 @@
   .card-head h3 { margin: 0; font-size: 14px; }
   .card-head .metric { color: var(--muted); font-size: 11px; }
   .chart { min-height: 220px; overflow-x: auto; }
+  .chart svg { width: 100%; height: auto; display: block; }
+  .chart svg .accent-stroke { stroke: var(--accent); }
+  .chart svg .accent-fill { fill: var(--accent); }
+  .chart svg .accent-text { fill: var(--accent); }
   .card .foot { color: var(--muted); font-size: 11px; margin-top: 8px; line-height: 1.5; }
   details { margin-top: 6px; }
   summary { cursor: pointer; color: var(--muted); font-size: 11px; }
@@ -208,8 +217,8 @@
   table.data { border-collapse: collapse; width: 100%; font-size: 13px; }
   table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: right; }
   table.data th:first-child, table.data td:first-child { text-align: left; }
-  table.data thead th { color: var(--muted); font-weight: 500; font-size: 12px; background: #fafbfc; }
-  table.data tbody tr:hover { background: #fafbfc; }
+  table.data thead th { color: var(--muted); font-weight: 500; font-size: 12px; background: var(--soft); }
+  table.data tbody tr:hover { background: var(--soft); }
   .th-mode { display: block; color: var(--muted); font-size: 10px; font-weight: 400; }
   .loading {
     position: fixed;
@@ -224,6 +233,19 @@
   }
   .loading.on { display: flex; }
   .error { color: var(--accent); padding: 16px 0; }
+  .error-box { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .retry-btn {
+    border: 1px solid var(--line);
+    background: var(--card);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 5px 14px;
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .retry-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .table-scroll { overflow-x: auto; }
+  .table-scroll table.data { min-width: 520px; }
   .drawer {
     position: fixed;
     top: 0;
@@ -243,7 +265,7 @@
   .drawer.open { transform: translateX(0); }
   .drawer-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 18px; border-bottom: 1px solid var(--line); }
   .drawer-head h3 { margin: 0; font-size: 14px; }
-  .drawer-head button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; }
+  .drawer-head button { border: 1px solid var(--line); background: var(--card); border-radius: 8px; padding: 4px 12px; cursor: pointer; font-size: 12px; }
   .drawer-body { padding: 16px 18px; overflow-y: auto; }
   .drawer-body .foot { color: var(--muted); font-size: 12px; margin-top: 12px; line-height: 1.6; }
   @media (max-width: 720px) {
@@ -271,6 +293,9 @@
       --accent-soft: #2a1518;
       --ok: #3ddc97;
       --soft: #1b2029;
+      --ok-soft: #123026;
+      --warn-soft: #33260f;
+      --muted-soft: #1e232c;
       --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
       --shadow-md: 0 18px 44px -20px rgba(0, 0, 0, .75);
       --ring: 0 0 0 3px rgba(255, 93, 98, .2);
@@ -292,7 +317,7 @@
   .kpi { transition: transform .15s ease, box-shadow .15s ease, border-color .15s ease; }
   .kpi:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); border-color: var(--accent); }
   .kpi .value { font-variant-numeric: tabular-nums; }
-  .kpi .sql-btn { opacity: 0; transition: opacity .15s; }
+  .kpi .sql-btn { opacity: .35; transition: opacity .15s; }
   .kpi:hover .sql-btn, .kpi .sql-btn:focus-visible { opacity: 1; }
   @media (hover: none) { .kpi .sql-btn { opacity: 1; } }
   .card { box-shadow: var(--shadow-sm); transition: box-shadow .2s; }
@@ -523,6 +548,33 @@ function renderKpis(data) {
   }
 }
 
+function renderTrendFallback(container, trend) {
+  if (trend.svg) {
+    container.innerHTML = trend.svg;
+    container.appendChild(el('div', 'foot', '图表库未加载，已使用服务端静态图；数字仍可核对 SQL'));
+    return;
+  }
+  if (!trend.rows || !trend.rows.length) {
+    container.appendChild(el('div', 'foot', '无趋势数据'));
+    return;
+  }
+  const table = document.createElement('table');
+  table.className = 'data';
+  const thead = document.createElement('thead');
+  const headRow = document.createElement('tr');
+  headRow.append(el('th', null, '日期'), el('th', null, '数值'));
+  thead.appendChild(headRow);
+  const tbody = document.createElement('tbody');
+  for (const row of trend.rows) {
+    const tr = document.createElement('tr');
+    tr.append(el('td', null, String(row.dt ?? '—')), el('td', null, fmt(row.value, trend.unit)));
+    tbody.appendChild(tr);
+  }
+  table.append(thead, tbody);
+  container.appendChild(table);
+  container.appendChild(el('div', 'foot', '图表库未加载，已降级为数据表（数字仍可核对 SQL）'));
+}
+
 async function renderTrends(data) {
   trendsEl.innerHTML = '';
   for (const trend of data.trends || []) {
@@ -544,7 +596,7 @@ async function renderTrends(data) {
       continue;
     }
     if (typeof vegaEmbed === 'undefined') {
-      chartBox.appendChild(el('div', 'foot', '图表库未加载，数据见 SQL 或对话工作台'));
+      renderTrendFallback(chartBox, trend);
       continue;
     }
     const spec = JSON.parse(JSON.stringify(trend.chart.spec));
@@ -557,7 +609,7 @@ async function renderTrends(data) {
       });
     } catch (err) {
       chartBox.innerHTML = '';
-      chartBox.appendChild(el('div', 'foot', '图表渲染失败，请点开 SQL 核对数据'));
+      renderTrendFallback(chartBox, trend);
     }
   }
 }
@@ -591,7 +643,9 @@ function renderTables(data) {
       tbody.appendChild(trb);
     }
     tableEl.append(thead, tbody);
-    card.appendChild(tableEl);
+    const tableWrap = el('div', 'table-scroll');
+    tableWrap.appendChild(tableEl);
+    card.appendChild(tableWrap);
 
     const details = document.createElement('details');
     details.appendChild(el('summary', null, `SQL 溯源（${table.sqls.length} 条）`));
@@ -720,7 +774,9 @@ function renderPrediction(data) {
     tbody.appendChild(trb);
   }
   tableEl.append(thead, tbody);
-  card.appendChild(tableEl);
+  const predictWrap = el('div', 'table-scroll');
+  predictWrap.appendChild(tableEl);
+  card.appendChild(predictWrap);
 
   if (model.caveat) card.appendChild(el('div', 'foot', model.caveat));
   box.appendChild(card);
@@ -757,7 +813,13 @@ async function loadDashboard() {
     document.getElementById('predictTitle').style.display = 'none';
     document.getElementById('alerts').innerHTML = '';
     document.getElementById('alertTitle').style.display = 'none';
-    tablesEl.appendChild(el('div', 'error', '看板加载失败：' + err.message));
+    const box = el('div', 'error-box');
+    box.appendChild(el('div', 'error', '看板加载失败：' + err.message));
+    const retry = el('button', 'retry-btn', '重试');
+    retry.type = 'button';
+    retry.addEventListener('click', () => loadDashboard());
+    box.appendChild(retry);
+    tablesEl.appendChild(box);
   } finally {
     loadingEl.classList.remove('on');
   }

@@ -28,6 +28,7 @@ JSON_KEYS = (
     "sql",
     "columns",
     "row_count",
+    "unit",
     "rows",
     "chart",
     "critic",
