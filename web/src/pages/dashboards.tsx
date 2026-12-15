@@ -1,5 +1,5 @@
 import { Download, RefreshCw, TriangleAlert } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 
 import { AlertList } from "@/components/dashboard/alert-list";
@@ -8,6 +8,7 @@ import { DataTableCard } from "@/components/dashboard/data-table-card";
 import { KpiCard } from "@/components/dashboard/kpi-card";
 import { PredictionCard } from "@/components/dashboard/prediction-card";
 import { TrendCard } from "@/components/dashboard/trend-card";
+import { useSession } from "@/components/session-provider";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -40,6 +41,16 @@ export function DashboardsPage() {
   const [refreshToken, setRefreshToken] = useState(0);
   const [sqlView, setSqlView] = useState<SqlView | null>(null);
   const lastKeyRef = useRef("");
+  const { session } = useSession();
+  // 渠道令牌看不了全站预测，直接把这页从 tabs 与深链里摘掉
+  const scoped = Boolean(session?.scoped);
+  const visibleDashboards = useMemo(
+    () => (scoped ? dashboards.filter((item) => item.key !== "prediction") : dashboards),
+    [dashboards, scoped],
+  );
+  const activeKey = visibleDashboards.some((item) => item.key === key)
+    ? key
+    : visibleDashboards[0]?.key || "";
 
   useEffect(() => {
     const controller = new AbortController();
@@ -60,15 +71,15 @@ export function DashboardsPage() {
   useEffect(() => {
     const hash = location.hash.replace("#", "");
     if (!hash) return;
-    if (dashboards.some((item) => item.key === hash) && hash !== key) {
+    if (visibleDashboards.some((item) => item.key === hash) && hash !== key) {
       setKey(hash);
     }
-  }, [location.hash, dashboards, key]);
+  }, [location.hash, visibleDashboards, key]);
 
   useEffect(() => {
-    if (!key) return;
+    if (!activeKey) return;
     const controller = new AbortController();
-    const changed = lastKeyRef.current !== key;
+    const changed = lastKeyRef.current !== activeKey;
     if (changed) {
       setData(null);
       setSkeleton(true);
@@ -76,10 +87,10 @@ export function DashboardsPage() {
     setLoading(true);
     setError(null);
     api
-      .dashboard(key, days, controller.signal)
+      .dashboard(activeKey, days, controller.signal)
       .then((payload) => {
         setData(payload);
-        lastKeyRef.current = key;
+        lastKeyRef.current = activeKey;
       })
       .catch((err: Error) => {
         if (err.name !== "AbortError") setError(err.message);
@@ -91,10 +102,10 @@ export function DashboardsPage() {
         }
       });
     return () => controller.abort();
-  }, [key, days, refreshToken]);
+  }, [activeKey, days, refreshToken]);
 
   const changeKey = (next: string) => {
-    if (next === key) return;
+    if (next === activeKey) return;
     setKey(next);
     navigate({ pathname: "/dashboards", hash: next }, { replace: true });
   };
@@ -126,7 +137,7 @@ export function DashboardsPage() {
     });
   };
 
-  const activeDashboard = dashboards.find((item) => item.key === key);
+  const activeDashboard = visibleDashboards.find((item) => item.key === activeKey);
 
   return (
     <div className="space-y-6">
@@ -174,12 +185,14 @@ export function DashboardsPage() {
             <RefreshCw className={`h-3 w-3 ${loading ? "animate-spin" : ""}`} />
             刷新
           </Button>
-          <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 bg-card text-xs">
-            <a href={api.reportUrl(days)} download>
-              <Download className="h-3 w-3" />
-              导出报告
-            </a>
-          </Button>
+          {!scoped && (
+            <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 bg-card text-xs">
+              <a href={api.reportUrl(days)} download>
+                <Download className="h-3 w-3" />
+                导出报告
+              </a>
+            </Button>
+          )}
         </div>
       </div>
 
@@ -189,10 +202,10 @@ export function DashboardsPage() {
         </Card>
       ) : (
         <>
-          {dashboards.length > 0 && (
-            <Tabs value={key} onValueChange={changeKey}>
+          {visibleDashboards.length > 0 && (
+            <Tabs value={activeKey} onValueChange={changeKey}>
               <TabsList aria-label="切换主题看板">
-                {dashboards.map((item) => (
+                {visibleDashboards.map((item) => (
                   <TabsTrigger key={item.key} value={item.key}>
                     {item.title}
                   </TabsTrigger>
@@ -272,7 +285,7 @@ export function DashboardsPage() {
                   <SectionTitle title="预测" hint="上线后 3 天预测未来一周爆款概率" />
                   <PredictionCard prediction={data.prediction} />
                 </section>
-              ) : key === "prediction" ? (
+              ) : activeKey === "prediction" ? (
                 <Card className="border-border/70 bg-card/70 p-5 text-sm text-muted-foreground">
                   预测数据暂不可用，请先执行 `make predict` 生成模型。
                 </Card>

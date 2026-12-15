@@ -129,6 +129,7 @@ $env:API_KEYS='{"tok-viewer":{"role":"viewer"},"tok-analyst":{"role":"analyst","
 - 角色：`viewer` 看板/报告、`analyst` 加问答、`admin` 加 `/api/metrics`。
 - 登录：页面 `/app/login` 输入令牌 → `POST /api/auth/login` 写入 HttpOnly Cookie；也支持请求头 `X-API-Key: <token>` 与 `?token=<token>`。`GET /api/auth/session` 供前端守卫判断登录态，`POST /api/auth/logout` 清除 Cookie。
 - 渠道范围是**行级隔离**：查询强制 `channel_id IN (...)`；预测/归因/临时取数/报告等全站级能力直接拒绝，避免「假过滤」。
+- 前端按角色收敛入口：只读角色禁用提问与演示脚本，渠道令牌隐藏「导出报告」与「新剧预测」；后端仍是唯一权限边界，前端只提前提示。
 
 ## 监控
 

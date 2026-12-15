@@ -2,13 +2,14 @@ import { LogOut, Moon, ShieldCheck, Sun } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 
+import { useSession } from "@/components/session-provider";
 import { useTheme } from "@/components/theme-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { roleLabel } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { Health, Session } from "@/types";
+import type { Health } from "@/types";
 
 const navItems = [
   { to: "/", label: "对话工作台", end: true },
@@ -17,9 +18,9 @@ const navItems = [
 
 export function SiteHeader() {
   const { resolved, toggle } = useTheme();
+  const { session, refresh } = useSession();
   const navigate = useNavigate();
   const [health, setHealth] = useState<Health | null>(null);
-  const [session, setSession] = useState<Session | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -28,16 +29,13 @@ export function SiteHeader() {
       .health(controller.signal)
       .then(setHealth)
       .catch(() => setFailed(true));
-    api
-      .session(controller.signal)
-      .then(setSession)
-      .catch(() => setSession(null));
     return () => controller.abort();
   }, []);
 
   const logout = async () => {
     try {
       await api.logout();
+      await refresh();
     } finally {
       navigate("/login", { replace: true });
     }
@@ -85,12 +83,14 @@ export function SiteHeader() {
               {item.label}
             </NavLink>
           ))}
-          <Link
-            to="/dashboards#prediction"
-            className="rounded-full px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-          >
-            新剧预测
-          </Link>
+          {!session?.scoped && (
+            <Link
+              to="/dashboards#prediction"
+              className="rounded-full px-3.5 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              新剧预测
+            </Link>
+          )}
         </nav>
 
         <div className="ml-auto flex items-center gap-3">

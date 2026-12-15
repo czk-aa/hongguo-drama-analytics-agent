@@ -15,6 +15,7 @@ import { useSearchParams } from "react-router-dom";
 import { AnimatedGradientText } from "@/components/magic/animated-gradient-text";
 import { BlurFade } from "@/components/magic/blur-fade";
 import { AnswerFallback } from "@/components/page-fallback";
+import { useSession } from "@/components/session-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -82,6 +83,9 @@ export function WorkbenchPage() {
   const [busy, setBusy] = useState(false);
   const [sql, setSql] = useState<{ title: string; entries: SqlEntry[] } | null>(null);
   const [searchParams] = useSearchParams();
+  const { session } = useSession();
+  // 只读角色只能看看板/报告，提问需要 analyst
+  const readOnly = Boolean(session?.auth && session.role === "viewer");
 
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -95,7 +99,7 @@ export function WorkbenchPage() {
   const submit = useCallback(
     async (raw: string) => {
       const question = raw.trim();
-      if (!question || busy) return;
+      if (!question || busy || readOnly) return;
       const controller = new AbortController();
       abortRef.current = controller;
       const userId = newId();
@@ -156,7 +160,7 @@ export function WorkbenchPage() {
         textareaRef.current?.focus();
       }
     },
-    [busy, updateAssistant],
+    [busy, readOnly, updateAssistant],
   );
 
   useEffect(() => {
@@ -221,13 +225,19 @@ export function WorkbenchPage() {
                 <p className="text-xs text-muted-foreground">
                   演示脚本 · 按顺序点一遍就是完整链路
                 </p>
+                {readOnly && (
+                  <p className="rounded-lg border border-border/70 bg-muted/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+                    当前令牌是只读角色：可以在「主题看板」查看指标与报告，提问需要分析师令牌。
+                  </p>
+                )}
                 <div className="grid gap-2 sm:grid-cols-2">
                   {DEMO_SCRIPT.map(({ icon: Icon, text, expect }, index) => (
                     <BlurFade key={text} delay={0.04 * index} y={8}>
                       <Button
                         variant="outline"
                         onClick={() => void submit(text)}
-                        className="h-auto w-full items-start justify-start gap-2.5 rounded-xl bg-card/60 px-3.5 py-2.5 text-left font-normal hover:border-primary/50 hover:bg-primary/5 hover:text-foreground"
+                        disabled={readOnly}
+                        className="h-auto w-full items-start justify-start gap-2.5 rounded-xl bg-card/60 px-3.5 py-2.5 text-left font-normal hover:border-primary/50 hover:bg-primary/5 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"
                       >
                         <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border border-border/70 bg-muted/40 text-[10px] font-medium text-muted-foreground">
                           {index + 1}
@@ -327,14 +337,17 @@ export function WorkbenchPage() {
               }}
               rows={1}
               maxLength={500}
+              disabled={readOnly}
               aria-label="输入问题"
-              placeholder="问点什么，比如：最近7天各渠道的完播率"
-              className="max-h-[152px] min-h-[44px] flex-1 resize-none bg-transparent px-3 py-2.5 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground"
+              placeholder={
+                readOnly ? "只读角色不可提问，请切到「主题看板」" : "问点什么，比如：最近7天各渠道的完播率"
+              }
+              className="max-h-[152px] min-h-[44px] flex-1 resize-none bg-transparent px-3 py-2.5 text-sm leading-6 text-foreground outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-60"
             />
             <Button
               type="submit"
               variant="gradient"
-              disabled={busy || !input.trim()}
+              disabled={busy || readOnly || !input.trim()}
               className={cn("h-11 shrink-0 px-5", busy && "opacity-80")}
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}

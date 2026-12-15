@@ -15,12 +15,12 @@ import { useEffect, useState, type FormEvent } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 
 import { useTheme } from "@/components/theme-provider";
+import { useSession } from "@/components/session-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { api } from "@/lib/api";
-import type { Session } from "@/types";
 
 /** 只接受站内相对路径，避免开放重定向。 */
 function safeNext(value: string | null): string {
@@ -36,30 +36,19 @@ const HIGHLIGHTS = [
 
 export function LoginPage() {
   const { resolved, toggle } = useTheme();
+  const { session, loading, refresh } = useSession();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const next = safeNext(searchParams.get("next"));
 
-  const [session, setSession] = useState<Session | null | undefined>(undefined);
   const [token, setToken] = useState("");
   const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const controller = new AbortController();
-    api
-      .session(controller.signal)
-      .then(setSession)
-      .catch((err: Error) => {
-        if (err.name !== "AbortError") setSession(null);
-      });
-    return () => controller.abort();
-  }, []);
-
-  useEffect(() => {
-    if (session?.auth && session.authenticated) navigate(next, { replace: true });
-  }, [session, next, navigate]);
+    if (!loading && session?.auth && session.authenticated) navigate(next, { replace: true });
+  }, [loading, session, next, navigate]);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -69,6 +58,8 @@ export function LoginPage() {
     try {
       const result = await api.login(token.trim());
       if (!result.authenticated) throw new Error("令牌无效，请检查后重试");
+      // 先刷新共享登录态，避免路由守卫读到"未登录"又跳回登录页
+      await refresh();
       navigate(next, { replace: true });
     } catch (err) {
       setError((err as Error).message || "登录失败");
@@ -142,7 +133,7 @@ export function LoginPage() {
             </p>
           </div>
 
-          {session === undefined ? (
+          {loading ? (
             <div className="space-y-3">
               <Skeleton className="h-11 w-full rounded-xl" />
               <Skeleton className="h-11 w-full rounded-xl" />
