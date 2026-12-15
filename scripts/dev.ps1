@@ -2,7 +2,7 @@
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'snapshot-pack', 'snapshot-restore', 'lake-verify', 'bootstrap', 'validate', 'ingest-templates', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'snapshot-pack', 'snapshot-restore', 'lake-verify', 'bootstrap', 'ingest-sample', 'ingest-rehearsal', 'validate', 'ingest-templates', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
     [string]$Command,
     [string]$Question
 )
@@ -96,6 +96,8 @@ switch ($Command) {
     }
     'validate'  { & python scripts/validate_metrics.py --summary }
     'ingest-templates' { & python -m ingest.cli template --out ingest/templates }
+    'ingest-sample'    { & python scripts/export_ingest_sample.py --lake data/lake --out data/inbox/sample --days 3 --force }
+    'ingest-rehearsal' { & python -m scripts.ingest_rehearsal --fresh }
     'agent'     {
         if (-not $Question) { throw '用法：pwsh scripts/dev.ps1 agent -Question "最近7天各渠道的完播率"' }
         & python -m agent.cli --lake data/lake $Question

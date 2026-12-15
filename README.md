@@ -17,7 +17,8 @@
 | 主题看板 | 6 个（大盘/内容/增长/变现/投放/新剧预测） | 每块数字带 SQL |
 | 异常告警 | 看板顶部告警条 + 归因 | 与问答同一判定 |
 | 运营报告 | 一键导出 HTML/Markdown/JSON | 结论句必带本期数字 |
-| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 275 测试，核心覆盖率 75% |
+| 真实数据接入 | 13 张 ODS 契约 + 批量导入 + 接入演练 | 108.6 万行导入，门禁 11/11，逐日对账一致 |
+| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 282 测试，核心覆盖率 75% |
 
 ## 架构
 
@@ -116,7 +117,8 @@ pwsh scripts/dev.ps1 lake-verify        # 校验 4 张关键表是否齐全
 | 异常注入召回 | 60/60 = 100% | 下跌 30% / 上涨 40%，按日期命中 |
 | 干净序列日均误报 | 0.07 | 30 天 × 6 指标，仅 2 条真实信号 |
 | DAU 预测 MAPE | 0.5% | walk-forward 2 折 × 7 天 |
-| 测试 / 覆盖率 | 275 passed / 75% | `make coverage`（门槛 70%） |
+| 测试 / 覆盖率 | 282 passed / 75% | `make coverage`（门槛 70%） |
+| 接入对账 | 3/3 指标逐日一致 | `python -m scripts.ingest_rehearsal --fresh` |
 
 ## 安全与行级隔离
 
@@ -130,6 +132,30 @@ $env:API_KEYS='{"tok-viewer":{"role":"viewer"},"tok-analyst":{"role":"analyst","
 - 登录：页面 `/app/login` 输入令牌 → `POST /api/auth/login` 写入 HttpOnly Cookie；也支持请求头 `X-API-Key: <token>` 与 `?token=<token>`。`GET /api/auth/session` 供前端守卫判断登录态，`POST /api/auth/logout` 清除 Cookie。
 - 渠道范围是**行级隔离**：查询强制 `channel_id IN (...)`；预测/归因/临时取数/报告等全站级能力直接拒绝，避免「假过滤」。
 - 前端按角色收敛入口：只读角色禁用提问与演示脚本，渠道令牌隐藏「导出报告」与「新剧预测」；后端仍是唯一权限边界，前端只提前提示。
+
+## 真实数据接入
+
+外部系统按 ODS 契约导出 CSV/JSON，导入器负责校验、分区落湖，之后与仿真数据走同一条 DWD/DWS/ADS 链路。
+
+```powershell
+python -m ingest.cli tables                      # 查看 13 张表的字段、主键、分区
+python -m ingest.cli template --out ingest/templates   # 生成 CSV 模板
+python -m ingest.cli validate --table ods_play_event --source data/inbox/play.csv   # 只校验
+python -m ingest.cli load     --table ods_play_event --source data/inbox/play.csv   # 单表入湖
+python -m ingest.cli load-dir --inbox data/inbox/sample --require-all               # 整批入湖
+```
+
+`load-dir` 会先校验目录内所有表，任何一张缺列/类型错/主键重复都整批不落湖，避免半批数据污染下游。
+
+接入演练（用结构真实的样例 inbox 证明这条链路不是摆设）：
+
+```powershell
+python -m scripts.ingest_rehearsal --fresh
+```
+
+实测结果：13 张表 / 1,086,391 行导入 → 独立跑完分层 → 质量门禁 11/11 → 与主湖逐日对账（播放事件数、有效播放、DAU）完全一致。样例 inbox 由现有数据湖导出（`data/inbox/sample`，约 74MB），可随时用 `python scripts/export_ingest_sample.py --force` 重新生成。
+
+边界：不含爬虫与登录态，也没有真实外部数据源；样例数据仍是仿真生成，但字段、类型、分区与契约一致，真实导出文件放进同一个 inbox 即可复用整条链路。
 
 ## 监控
 
@@ -151,8 +177,8 @@ report/       运营报告（HTML/Markdown/JSON + SVG）
 api/          FastAPI 工作台、鉴权、监控指标
 eval/         Golden Set 与注入式异常评估
 web/          新版 React SPA（Vite + shadcn/ui + Magic UI + 自研 SVG 图表）
-tests/        275 条单元/集成测试
-scripts/      dev.ps1、指标校验、指标快照、数据湖快照
+tests/        282 条单元/集成测试
+scripts/      dev.ps1、指标校验、指标快照、数据湖快照、接入样例与演练
 ```
 
 ## 关键设计取舍
@@ -169,7 +195,7 @@ scripts/      dev.ps1、指标校验、指标快照、数据湖快照
 
 ## 已知限制
 
-- 数据是仿真的；真实数据只能通过 `ingest` 契约导入，没有爬虫。
+- 数据是仿真的；真实数据只能通过 `ingest` 契约批量导入（已做契约级演练），没有爬虫与外部数据源。
 - 登录是令牌制而非账号体系：没有注册与找回，令牌由部署方通过 `API_KEYS` 下发，登录态为 7 天 HttpOnly Cookie。
 - 指标预测只覆盖 6 个大盘指标白名单；剧集级与 ROI 类不做外推。
 - 当前未接 Airflow 实际调度（有 Docker Compose 与 DAG 骨架），本地用脚本串行。
