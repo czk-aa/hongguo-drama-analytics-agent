@@ -1,7 +1,7 @@
 # 运行期依赖（Python 3.11+）
 # 数据层：DuckDB + Parquet 单机跑通全链路
 numpy>=1.26
-pandas>=2.2
+pandas>=3.1.2
 pyarrow>=15.0
 duckdb>=1.0
 pyyaml>=6.0
