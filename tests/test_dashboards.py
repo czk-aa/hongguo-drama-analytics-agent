@@ -34,6 +34,7 @@ def test_config_dashboard_keys() -> None:
     assert [d["key"] for d in CONFIG] == [
         "overview",
         "content",
+        "drama",
         "growth",
         "monetization",
         "traffic",
@@ -182,6 +183,7 @@ def test_dashboards_index(client: TestClient) -> None:
     assert [d["key"] for d in data] == [
         "overview",
         "content",
+        "drama",
         "growth",
         "monetization",
         "traffic",

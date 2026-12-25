@@ -112,8 +112,20 @@ def _spread(
 
 
 def run_generation(
-    cfg: ScaleConfig, br: BusinessRules, lake: ParquetLake, clean: bool = True
+    cfg: ScaleConfig,
+    br: BusinessRules,
+    lake: ParquetLake,
+    clean: bool = True,
+    write_dims: bool = True,
+    write_facts: bool = True,
 ) -> GenStats:
+    """生成一批仿真数据。
+
+    ``write_dims`` / ``write_facts`` 用于日增量场景：
+    维表（剧、用户、渠道）是**整体 snapshot 覆盖写**，且内容随 cfg 的日期窗口重新随机，
+    所以增量补数时必须 ``write_dims=False``，否则会把历史维表改写成新的一批，
+    导致已落盘的事实数据挂在"不存在的剧"上。事实表按 dt 分区覆盖写，可安全逐日追加。
+    """
     stats = GenStats()
     t0 = time.perf_counter()
     rng = np.random.default_rng(cfg.seed)
@@ -134,7 +146,10 @@ def run_generation(
         ("ods_user", users),
         ("ods_drama_status_log", status_log),
     ):
-        stats.rows[name] = lake.write("ods", name, frame, dt=None)
+        if write_dims:
+            stats.rows[name] = lake.write("ods", name, frame, dt=None)
+        else:
+            stats.rows[name] = 0
 
     # 分集时长按"剧集下标"组织（0 基），与选剧时的 0 基索引对齐
     ep_durations = [
@@ -172,6 +187,10 @@ def run_generation(
         )
         dt = d.isoformat()
         if not day_frames:
+            continue
+
+        if not write_facts:
+            stats.days = i + 1
             continue
 
         for name, frame in day_frames.items():
