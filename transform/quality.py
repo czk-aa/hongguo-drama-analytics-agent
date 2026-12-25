@@ -5,6 +5,10 @@
 
 五类规则对应规划 §4.8：
     完整性 / 唯一性 / 合法性 / 一致性 / 及时性
+
+写质量规则的第一个陷阱是"看起来天经地义、其实会误报"：
+本文件里两条规则专门处理过这种坑（dq_pay_user_exists 与 dq_event_future），
+理由写在各自注释里。测试 tests/test_reconcile.py 里也有一条用例禁止在规则里用 now()。
 """
 
 from __future__ import annotations
@@ -34,7 +38,7 @@ class Rule:
     table: str
     desc: str
     sql: str
-    expect: str  # "zero" 表示查询结果必须为 0；"min" 表示必须 >= threshold
+    expect: str  # "zero" 表示查询结果必须为 0；"max" 表示必须 <= threshold
     threshold: float = 0.0
 
 
@@ -158,6 +162,93 @@ RULES: tuple[Rule, ...] = (
         table="ods",
         desc="ODS 每日分区必须都有 _SUCCESS 标记",
         sql="__FILE_CHECK__",
+        expect="zero",
+    ),
+    # ---- 以下为"坏数据告警"扩展：每一条都对应一类会在真实接入时出现的脏数据 ----
+    Rule(
+        rule_id="dq_event_future",
+        category="validity",
+        table="dwd_fact_play_event",
+        # 注意：**不能**写成 event_time > now()。仿真/数仓都是按整天生成或回填的，
+        # 当天分区里存在晚于当前时刻的行完全正常（实测当天 90,678 行如此）。
+        # 这类"看起来天经地义"的规则是误报大户，所以按业务日判定：事件日期不能超过分区日期。
+        desc="事件时间不得晚于所属分区日期（判定按业务日，不按当前时刻）",
+        sql="""
+            SELECT count(*) FROM dwd_fact_play_event
+            WHERE CAST(event_time AS DATE) > CAST(dt AS DATE)
+        """,
+        expect="zero",
+    ),
+    Rule(
+        rule_id="dq_play_duration_positive",
+        category="validity",
+        table="dwd_fact_play_event",
+        desc="播放时长必须为正数（0 或负数会让完播率分母失效）",
+        sql="""
+            SELECT count(*) FILTER (WHERE play_duration IS NULL OR play_duration <= 0)
+            FROM dwd_fact_play_event
+        """,
+        expect="zero",
+    ),
+    Rule(
+        rule_id="dq_order_amount_positive",
+        category="validity",
+        table="dwd_fact_pay_order",
+        desc="订单金额必须为正数（退款应走 refund 字段，不能记成负金额）",
+        sql="""
+            SELECT count(*) FILTER (WHERE amount_cny IS NULL OR amount_cny <= 0)
+            FROM dwd_fact_pay_order
+        """,
+        expect="zero",
+    ),
+    Rule(
+        rule_id="dq_play_vs_session",
+        category="consistency",
+        table="dwd_fact_session",
+        desc="播放次数不得少于会话数（每次会话至少一次起播）",
+        sql="""
+            WITH p AS (SELECT dt, count(*) AS play FROM dwd_fact_play_event GROUP BY dt),
+                 s AS (SELECT dt, count(*) AS sess FROM dwd_fact_session GROUP BY dt)
+            SELECT count(*) FROM p INNER JOIN s USING (dt) WHERE p.play < s.sess
+        """,
+        expect="zero",
+    ),
+    Rule(
+        rule_id="dq_ads_negative_metric",
+        category="validity",
+        table="ads_content_drama_daily",
+        desc="ADS 指标不得为负（负值会直接污染看板与 Agent 回答）",
+        sql="""
+            SELECT count(*) FROM ads_content_drama_daily
+            WHERE play_cnt < 0 OR valid_play_cnt < 0 OR finish_cnt < 0
+               OR total_watch_sec < 0 OR play_uv < 0 OR binge_uv < 0 OR view_uv < 0
+        """,
+        expect="zero",
+    ),
+    Rule(
+        rule_id="dq_valid_le_play",
+        category="consistency",
+        table="dws_content_drama_1d",
+        desc="有效播放次数不得超过起播次数（有效播放是起播的子集）",
+        sql="""
+            SELECT count(*) FROM dws_content_drama_1d
+            WHERE valid_play_cnt > play_cnt OR finish_cnt > valid_play_cnt
+        """,
+        expect="zero",
+    ),
+    Rule(
+        rule_id="dq_drama_online_date",
+        category="validity",
+        table="dwd_dim_drama",
+        # 与数据窗口的最晚分区比，而不是与 now() 比：回放历史数据时两者会不同。
+        desc="剧集上线日期不得晚于数据窗口最晚日期（未来剧会污染新剧指标）",
+        sql="""
+            WITH last_dt AS (
+                SELECT max(CAST(dt AS DATE)) AS d FROM dwd_fact_play_event
+            )
+            SELECT count(*) FROM dwd_dim_drama, last_dt
+            WHERE online_date IS NULL OR CAST(online_date AS DATE) > last_dt.d
+        """,
         expect="zero",
     ),
 )
