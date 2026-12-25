@@ -1,4 +1,4 @@
-"""每日数据管道：ODS → DWD/DWS/ADS → 质量门禁 → 看板可用性自检。
+"""每日数据管道：ODS → DWD/DWS/ADS → 质量门禁 → 指标对账 → 看板可用性自检。
 
 为什么要有这个 DAG：
     看板读的是 ADS 的 Parquet 快照，不是业务库实时查询。
@@ -7,12 +7,15 @@
 设计取舍
     1. 每天只补增量：datagen 用 --end ds --keep --facts-only 生成，
        避免每天全量重造 30 天，也避免改写历史维表（见 gen_incremental 注释）。
-    2. 门禁失败即失败：quality gate 不过就不往下走，宁可看板停更也不要挂着错数。
+    2. 门禁与对账是两道独立的关：
+         门禁查"明细层有没有脏数据"（空值、重复、越界）；
+         对账查"同一个指标在 DWD→DWS→ADS 逐日重算后是否还对得上"。
+       只做前者会漏掉"数据干净但加工写错了"的情况，所以两道都必须过。
     3. 最后一步必须自检：只有 ADS 日期不滞后且看板接口能返回全部看板，才算这条链真的通了。
        否则 transform 成功、看板却因为文件没刷新而报错，属于"静默失败"。
 
 注意：本 DAG 用的是仿真数据源（datagen）。要接真实数据，
-把 `gen_incremental` 换成 `ingest.cli load-dir` 指向真实导出目录即可，其余任务不用改。
+把 `gen_incremental` 换成 ingest.cli load-dir 指向真实导出目录即可，其余任务不用改。
 """
 
 from __future__ import annotations
@@ -44,7 +47,7 @@ default_args = {
 def check_platform_ready() -> None:
     """链路终点自检：ADS 最新日期不能滞后，且看板接口能返回全部看板。
 
-    只校验"跑通了"，不校验业务数值 —— 数值对不对是 quality gate 的职责。
+    只校验"跑通了"，不校验业务数值 —— 数值对不对是 quality gate 与 reconcile 的职责。
     """
     import json
     import urllib.request
@@ -93,7 +96,7 @@ def check_platform_ready() -> None:
 
 with DAG(
     dag_id="hongguo_daily_pipeline",
-    description="每日补数 → 分层加工 → 质量门禁 → 看板自检",
+    description="每日补数 → 分层加工 → 质量门禁 → 指标对账 → 看板自检",
     default_args=default_args,
     start_date=datetime(2026, 12, 1),
     schedule="0 2 * * *",  # 每天 02:00 跑，避开白天看数高峰
@@ -105,9 +108,9 @@ with DAG(
         task_id="gen_incremental",
         bash_command=(
             f"cd {PROJECT_DIR} && "
-            # --facts-only：只写按日分区的事实表，不碰维表。
+            # --facts-only：只写按日分区的事实表，**不碰维表**。
             #   维表是整体 snapshot 覆盖写，且内容随日期窗口重新随机；
-            #   若不加这个开关，每天跑一次就会把历史维表换成新的一批，
+            #   若这里不限定，每天跑一次就会把历史维表换成新的一批，
             #   已落盘的事实数据会挂到"不存在的剧"上（实测 online_date 会漂移）。
             # --keep：保留已有 ODS 分区；--days 3 兜底补最近三天，防止某天漏跑。
             f"{PYTHON} -m datagen.cli gen --days 3 --end {{{{ ds }}}} --keep --facts-only "
@@ -125,9 +128,18 @@ with DAG(
         bash_command=f"cd {PROJECT_DIR} && {PYTHON} -m transform.quality_cli gate --lake {LAKE}",
     )
 
+    # 对账紧跟门禁：门禁查"明细层有没有脏数据"，对账查"指标跨层重算后还对不对"。
+    # 两者是不同维度的失败，只做其中一个都会漏。
+    reconcile = BashOperator(
+        task_id="reconcile",
+        bash_command=(
+            f"cd {PROJECT_DIR} && {PYTHON} -m transform.quality_cli reconcile --lake {LAKE}"
+        ),
+    )
+
     platform_selfcheck = PythonOperator(
         task_id="platform_selfcheck",
         python_callable=check_platform_ready,
     )
 
-    gen_incremental >> transform_all >> quality_gate >> platform_selfcheck
+    gen_incremental >> transform_all >> quality_gate >> reconcile >> platform_selfcheck
