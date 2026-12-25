@@ -1,4 +1,4 @@
-# 主题看板配置（5 个）
+# 主题看板配置（6 个 + 1 个短剧专题）
 #
 # 约定
 #   1) 看板只引用指标字典里的 metric_id，不写 SQL —— 取数统一走 agent.semantic 重聚合
@@ -51,6 +51,46 @@ dashboards:
     alerts:
       title: 内容异常告警
       metrics: [content_play_cnt, content_finish_rate]
+      history_days: 30
+      top: 5
+
+  # 短剧专题：面向"看剧"视角，题材结构 + 剧目榜单 + 互动质量
+  # 与 content 的分工：content 回答"内容整体好不好"，drama 回答"哪类题材、哪部剧值得投"
+  - key: drama
+    title: 短剧
+    subtitle: 题材结构、剧目表现与追剧质量
+    kpis:
+      - {metric: content_play_cnt, mode: total}
+      - {metric: content_play_uv, mode: total}
+      - {metric: content_binge_rate, mode: weighted}
+      - {metric: content_hit_rate, mode: weighted}
+    trends:
+      - {metric: content_play_cnt, title: 日播放量}
+      - {metric: content_avg_watch_sec, title: 集均观看时长}
+    tables:
+      # 题材结构：第一列即排序键，按播放量降序看哪类题材扛量
+      - title: 题材表现（按播放量排序）
+        dim: genre
+        metrics: [content_play_cnt, content_finish_rate, content_binge_rate, content_hit_rate]
+        limit: 12
+      # 剧目榜单：按播放量取 Top 剧，同时看完成与追剧
+      - title: 剧目 Top15（按播放量）
+        dim: drama_id
+        metrics:
+          - content_play_cnt
+          - content_play_uv
+          - content_finish_rate
+          - content_binge_rate
+          - content_avg_watch_sec
+        limit: 15
+      # 互动质量：判断"留存好"还是"看着乐"
+      - title: 互动质量 Top12（按分享率）
+        dim: drama_id
+        metrics: [content_share_rate, content_comment_rate, content_skip_rate]
+        limit: 12
+    alerts:
+      title: 短剧异常告警
+      metrics: [content_play_cnt, content_binge_rate, content_finish_rate]
       history_days: 30
       top: 5
 
