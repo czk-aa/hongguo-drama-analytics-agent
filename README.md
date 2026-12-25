@@ -3,12 +3,23 @@
 [![CI](https://github.com/czk-aa/hongguo-drama-analytics-agent/actions/workflows/ci.yml/badge.svg)](https://github.com/czk-aa/hongguo-drama-analytics-agent/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-282%20passed-brightgreen.svg)](#评测与实测数字)
+[![Tests](https://img.shields.io/badge/tests-316%20passed-brightgreen.svg)](#评测与实测数字)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=white)](web)
 
 一句话：把短剧的播放、增长、变现、投放数据做成**可审计的分层数仓 + 能问、能画、能归因、能预测、能出报告的分析智能体**。所有数字来自同一套指标语义层，问到哪都能点开 SQL 溯源。
 
-> 数据为仿真实测：30 万用户 / 800 部剧 / 396 万播放事件 / 30 天（截止 2026-12-14）。生成器注入了集中度、留存衰减、付费卡点、渠道差异、周内节律五类业务规律，并有断言校验，不是随机数。
+> **⚠️ 关于数据来源（请先看这条）**
+>
+> 本项目**不含任何真实用户数据**。所有经营指标（播放事件、订单、会话、投放）均由 `datagen/` 仿真生成：
+> 30 万用户 / 800 部剧 / 396 万播放事件 / 30 天。生成器按 5 条业务规律约束（流量集中度、留存衰减、
+> 付费卡点、渠道差异、周内节律），每条规律都有断言校验（`python -m datagen.cli rules`）。
+>
+> 真实的播放/付费/投放数据属于平台内部埋点，**外部无法合法获取**，因此这里选择"用可控仿真数据
+> 把整条数据链路跑通"，而不是伪造数据来源。要接入真实数据，走 `ingest` 契约导入（见
+> [真实数据接入](#真实数据接入)），下游 DWD/DWS/ADS 无需改动。
+>
+> 另有一个例外：`collect/` 模块采集的**剧集维表**（剧名、题材、集数、上线时间、演员）来自红果官网
+> 公开页面，是真实数据，可直接产出符合 `ingest` 契约的 CSV。
 
 **目录**：[功能特性](#功能特性) · [架构](#架构) · [快速开始](#快速开始) · [使用示例](#使用示例) · [演示脚本](#3-分钟演示脚本) · [真实数据接入](#真实数据接入) · [评测](#评测与实测数字) · [安全](#安全与行级隔离) · [设计取舍](#关键设计取舍) · [贡献](#贡献) · [许可证](#许可证)
 
@@ -30,11 +41,15 @@
 | 爆款预测 | 前 3 天表现 → 是否进 Top10% | AUC / AP / Top-K 命中率 |
 | 异常归因 | 规则 + 周内基线 MAD，按维度拆贡献 | 注入召回 60/60，日均误报 0.07 |
 | 趋势预测 | 7/14/30 天点预测 + 80%/95% 区间 | DAU 回测 MAPE 0.5% |
-| 主题看板 | 6 个（大盘/内容/增长/变现/投放/新剧预测） | 每块数字带 SQL |
+| 主题看板 | 7 个（大盘/内容/短剧/增长/变现/投放/新剧预测） | 每块数字带 SQL |
 | 异常告警 | 看板顶部告警条 + 归因 | 与问答同一判定 |
 | 运营报告 | 一键导出 HTML/Markdown/JSON | 结论句必带本期数字 |
-| 真实数据接入 | 13 张 ODS 契约 + 批量导入 + 接入演练 | 108.6 万行导入，门禁 11/11，逐日对账一致 |
-| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 282 测试，核心覆盖率 75% |
+| 真实数据接入 | 13 张 ODS 契约 + 批量导入 + 接入演练 | 108.6 万行导入，门禁与对账全绿 |
+| 公开元数据采集 | 官网 SSR → 符合 ODS 契约的 CSV | 120 部真实剧集，19 位 ID 零精度丢失 |
+| 数据质量门禁 | 五类 18 条规则，失败阻断下游 | 18/18 通过 |
+| 跨层指标对账 | DWD→DWS→ADS 逐日比对 7 条规则 | 7/7 通过，去重偏差有书面容差 |
+| 查询性能 | 预聚合 + 分区裁剪 | 平均 9.5x（[实测](docs/perf.md)） |
+| 工程化 | 鉴权/行级隔离、监控指标、CI、覆盖率 | 316 测试，核心覆盖率 75% |
 
 ## 架构
 
@@ -44,7 +59,7 @@ flowchart LR
   ODS --> DWD[DWD 明细]
   DWD --> DWS[DWS 汇总]
   DWS --> ADS[ADS 主题宽表]
-  ADS --> Q[质量门禁/血缘]
+  ADS --> Q[质量门禁/对账/血缘]
   ADS --> SEM[指标语义层 42 指标]
   SEM --> AG[LangGraph 智能体]
   AG --> R[路由]
@@ -119,7 +134,7 @@ pwsh scripts/dev.ps1 lake-verify        # 校验 4 张关键表是否齐全
 
 ## 使用示例
 
-**页面**：打开 `/app/` 点首屏演示脚本任意一条，或直接输入问题；`/app/dashboards` 切换 6 个主题看板，可切 7/14/30 天并导出报告；开启鉴权后访问 `/app/login` 用令牌登录。
+**页面**：打开 `/app/` 点首屏演示脚本任意一条，或直接输入问题；`/app/dashboards` 切换 7 个主题看板，可切 7/14/30 天并导出报告；开启鉴权后访问 `/app/login` 用令牌登录。
 
 **接口**
 
@@ -190,8 +205,29 @@ with requests.post(
 | 异常注入召回 | 60/60 = 100% | 下跌 30% / 上涨 40%，按日期命中 |
 | 干净序列日均误报 | 0.07 | 30 天 × 6 指标，仅 2 条真实信号 |
 | DAU 预测 MAPE | 0.5% | walk-forward 2 折 × 7 天 |
-| 测试 / 覆盖率 | 282 passed / 75% | `make coverage`（门槛 70%） |
+| 测试 / 覆盖率 | 316 passed / 75% | `make coverage`（门槛 70%） |
+| 数据质量门禁 | 18/18 通过 | `make gate`（完整性/唯一性/合法性/一致性/及时性） |
+| 跨层指标对账 | 7/7 通过 | `make reconcile`（DWD→DWS→ADS 逐日比对） |
 | 接入对账 | 3/3 指标逐日一致 | `python -m scripts.ingest_rehearsal --fresh` |
+
+### 查询性能实测
+
+看板与 Agent 反复执行同一批聚合，所以做了预聚合：ADS 宽表 218,803 行 → 按
+`(dt, genre, channel_id)` 预聚合后 1,050 行（**208x 压缩**），构建一次约 150 ms。
+每项跑 5 次取中位数，首轮预热剔除：
+
+| 查询 | 基线 (ms) | 预聚合后 (ms) | 提速 |
+|---|---:|---:|---:|
+| 完播率趋势（30 天按日） | 31.70 | 3.95 | **8.02x** |
+| 题材 Top | 32.74 | 3.61 | **9.07x** |
+| 题材 × 渠道交叉 | 41.06 | 3.69 | **11.13x** |
+| 单日全站 KPI（看板首屏） | 46.82 | 4.84 | **9.67x** |
+
+复跑：`make bench`（结果写入 [`docs/perf.md`](docs/perf.md)，含环境与数据量）。
+
+> 踩过的坑：第一版"优化"是手写列清单、两阶段聚合、投影下推，实测只有 0.88x–1.11x——
+> 因为 DuckDB 读 Parquet 本来就会做列裁剪与投影下推，这些属于**假优化**。
+> 真正有效的是预聚合。所以这里给出的是可复现的测量，而不是拍脑袋的秒数。
 
 ## 安全与行级隔离
 
@@ -226,7 +262,7 @@ python -m ingest.cli load-dir --inbox data/inbox/sample --require-all           
 python -m scripts.ingest_rehearsal --fresh
 ```
 
-实测结果：13 张表 / 1,086,391 行导入 → 独立跑完分层 → 质量门禁 11/11 → 与主湖逐日对账（播放事件数、有效播放、DAU）完全一致。样例 inbox 由现有数据湖导出（`data/inbox/sample`，约 74MB），可随时用 `python scripts/export_ingest_sample.py --force` 重新生成。
+实测结果：13 张表 / 1,086,391 行导入 → 独立跑完分层 → 质量门禁与指标对账全绿 → 与主湖逐日对账（播放事件数、有效播放、DAU）完全一致。样例 inbox 由现有数据湖导出（`data/inbox/sample`，约 74MB），可随时用 `python scripts/export_ingest_sample.py --force` 重新生成。
 
 边界：不含爬虫与登录态，也没有真实外部数据源；样例数据仍是仿真生成，但字段、类型、分区与契约一致，真实导出文件放进同一个 inbox 即可复用整条链路。
 
@@ -239,9 +275,10 @@ python -m scripts.ingest_rehearsal --fresh
 ```
 agent/        LangGraph 状态机、路由、SQLGuard、语义取数、LLM 接入
 semantic/     指标字典（42 个）与渲染器
-transform/    分层加工、质量门禁、血缘
+transform/    分层加工、质量门禁、指标对账、血缘
 datagen/      仿真数据生成器（业务规律 + 断言）
 ingest/       真实数据导入器（ODS 契约 13 表）
+collect/      官网公开元数据采集（产出符合 ODS 契约的 CSV）
 anomaly/      异常检测、维度归因、CLI
 forecast/     趋势预测（趋势 × 星期因子 + 回测）
 predict/      爆款预测（特征/标签/交叉验证/冷启动）
@@ -250,10 +287,11 @@ report/       运营报告（HTML/Markdown/JSON + SVG）
 api/          FastAPI 工作台、鉴权、监控指标
 eval/         Golden Set 与注入式异常评估
 web/          新版 React SPA（Vite + shadcn/ui + Magic UI + 自研 SVG 图表）
-docs/         截图与文档资源
+airflow/      每日调度 DAG（增量 → 加工 → 门禁 → 对账 → 自检）
+docs/         截图、性能记录与文档资源
 .github/      CI 工作流、Issue/PR 模板、Dependabot
-tests/        282 条单元/集成测试
-scripts/      dev.ps1、指标校验、指标快照、数据湖快照、接入样例与演练
+tests/        316 条单元/集成测试
+scripts/      dev.ps1、指标校验、性能基准、数据湖快照、接入样例与演练
 ```
 
 ## 关键设计取舍
@@ -265,15 +303,21 @@ scripts/      dev.ps1、指标校验、指标快照、数据湖快照、接入�
 | 比率指标从分子分母重聚合 | 直接平均会算错完播率/付费率 | 依赖指标模板可拆分子分母 |
 | 预测用趋势 × 星期因子 | 可解释、毫秒级、可回测 | 不含外生事件（投放/上新） |
 | 异常用规则 + MAD 双通道 | 规则抓突降、MAD 抓模式偏离 | 强周期指标需按周基线 |
+| 门禁与对账分成两道关 | 门禁查脏数据，对账查加工是否算错，只做前者会漏 | 多一次全量扫描 |
+| 预聚合而非手写优化 SQL | 实测手写列裁剪只有 1.11x（DuckDB 已自动做），预聚合 9.5x | 预聚合表需随加工一起刷新 |
 | 报告图表服务端 SVG | 不依赖浏览器/Node，导出即所见 | 图表样式比前端渲染简单 |
 | 行级隔离用白名单而非视图 | 真实改 SQL，测得到 | 只支持渠道维度 |
 
 ## 已知限制
 
-- 数据是仿真的；真实数据只能通过 `ingest` 契约批量导入（已做契约级演练），没有爬虫与外部数据源。
+- **经营数据全部是仿真的**（播放/订单/会话/投放），真实数据只能通过 `ingest` 契约批量导入（已做契约级演练）。
+  唯一真实的来源是 `collect/` 采集的剧集维表（剧名/题材/集数/上线时间/演员）。
+  契约里 13 张表有 11 张是平台内部埋点，外部拿不到，这决定了本项目**无法**用真实数据算完播率、付费率等核心指标。
 - 登录是令牌制而非账号体系：没有注册与找回，令牌由部署方通过 `API_KEYS` 下发，登录态为 7 天 HttpOnly Cookie。
 - 指标预测只覆盖 6 个大盘指标白名单；剧集级与 ROI 类不做外推。
-- 当前未接 Airflow 实际调度（有 Docker Compose 与 DAG 骨架），本地用脚本串行。
+- 每日调度 DAG（`airflow/dags/hongguo_daily_pipeline.py`）已编写并通过本地链路验证，
+  但**尚未在真实 Airflow 中运行过**；本地仍以脚本串行执行。
+- 预聚合表覆盖题材/渠道维度；剧目级 Top 榜与城市/设备下钻仍回 ADS 宽表，未做进一步物化。
 - Golden Set 200 条已覆盖 42 个指标与全部路由；90 日 LTV 类指标需要更长数据窗口，当前自动跳过。
 
 ## 开发
@@ -282,6 +326,9 @@ scripts/      dev.ps1、指标校验、指标快照、数据湖快照、接入�
 pwsh scripts/dev.ps1 lint       # ruff check + format check
 pwsh scripts/dev.ps1 test       # pytest
 pwsh scripts/dev.ps1 coverage   # 覆盖率，门槛 70%
+pwsh scripts/dev.ps1 gate       # 数据质量门禁（18 条）
+pwsh scripts/dev.ps1 reconcile  # 跨层指标对账（7 条）
+pwsh scripts/dev.ps1 bench      # 查询性能基准
 pwsh scripts/dev.ps1 ci         # 字典 + lint + 覆盖率
 ```
 

@@ -2,7 +2,7 @@
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'snapshot-pack', 'snapshot-restore', 'lake-verify', 'bootstrap', 'ingest-sample', 'ingest-rehearsal', 'validate', 'ingest-templates', 'collect', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'reconcile', 'lineage', 'bench', 'metrics', 'snapshot', 'snapshot-pack', 'snapshot-restore', 'lake-verify', 'bootstrap', 'ingest-sample', 'ingest-rehearsal', 'validate', 'ingest-templates', 'collect', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
     [string]$Command,
     [string]$Question
 )
@@ -57,7 +57,9 @@ switch ($Command) {
     'rules'     { & python -m datagen.cli rules --lake data/lake }
     'transform' { & python -m transform.cli run --lake data/lake }
     'gate'      { & python -m transform.quality_cli gate --lake data/lake }
+    'reconcile' { & python -m transform.quality_cli reconcile --lake data/lake }
     'lineage'   { & python -m transform.quality_cli lineage --lake data/lake }
+    'bench'     { & python scripts/bench_query.py --lake data/lake --runs 5 --out docs/perf.md }
     'metrics'   { & python -m semantic.cli --lake data/lake --date 2026-01-30 --start 2026-01-24 }
     'snapshot'  { & python scripts/metric_snapshot.py --lake data/lake }
     'snapshot-pack'    { & python scripts/lake_snapshot.py pack --lake data/lake --out artifacts/demo_lake.zip }
