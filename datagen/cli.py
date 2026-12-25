@@ -40,7 +40,14 @@ def _build_cfg(args: argparse.Namespace) -> ScaleConfig:
 def cmd_gen(args: argparse.Namespace) -> int:
     cfg = _build_cfg(args)
     lake = ParquetLake(args.lake)
-    stats = run_generation(cfg, BusinessRules(), lake, clean=not args.keep)
+    stats = run_generation(
+        cfg,
+        BusinessRules(),
+        lake,
+        clean=not args.keep,
+        write_dims=not args.facts_only,
+        write_facts=not args.dims_only,
+    )
     print(f"生成完成：{cfg.start_date} ~ {cfg.end_date}，共 {stats.days} 天")
     for table, rows in sorted(stats.rows.items(), key=lambda kv: -kv[1]):
         print(f"  {table:<24} {rows:>10,} 行")
@@ -76,6 +83,17 @@ def main(argv: list[str] | None = None) -> int:
     p_gen = sub.add_parser("gen", help="生成 ODS 数据")
     add_common(p_gen)
     p_gen.add_argument("--keep", action="store_true", help="保留已有 ODS（默认清空重建）")
+    scope = p_gen.add_mutually_exclusive_group()
+    scope.add_argument(
+        "--facts-only",
+        action="store_true",
+        help="只写按日分区的事实表，不覆盖维表（日增量补数用）",
+    )
+    scope.add_argument(
+        "--dims-only",
+        action="store_true",
+        help="只写维表 snapshot，不生成事实表（首次初始化用）",
+    )
     p_gen.set_defaults(func=cmd_gen)
 
     p_rules = sub.add_parser("rules", help="校验业务规律")
