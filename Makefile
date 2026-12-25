@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean reset ps health logs topics gen seed rules transform gate lineage metrics snapshot validate ingest-templates collect agent web demo eval predict anomaly report coverage test lint ci
+.PHONY: help up up-core down clean reset ps health logs topics gen seed rules transform gate reconcile lineage bench metrics snapshot validate ingest-templates collect agent web demo eval predict anomaly report coverage test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -20,7 +20,9 @@ help:  ## 显示可用命令
 	@echo "rules     校验五条业务规律"
 	@echo "transform 执行 DWD/DWS/ADS 分层加工"
 	@echo "gate      数据质量门禁"
+	@echo "reconcile 指标口径对账（DWD/DWS/ADS 逐日比对）"
 	@echo "lineage   生成表级血缘"
+	@echo "bench     查询性能基准（预聚合 vs 重算）"
 	@echo "metrics   42 个指标可执行性校验"
 	@echo "snapshot  打印核心指标快照"
 	@echo "validate  校验指标字典"
@@ -83,8 +85,14 @@ transform:  ## 执行 DWD/DWS/ADS 分层加工
 gate:  ## 数据质量门禁
 	python -m transform.quality_cli gate --lake data/lake
 
+reconcile:  ## 指标口径对账（DWD/DWS/ADS 逐日比对）
+	python -m transform.quality_cli reconcile --lake data/lake
+
 lineage:  ## 生成表级血缘
 	python -m transform.quality_cli lineage --lake data/lake
+
+bench:  ## 查询性能基准（预聚合 vs 重算）
+	python scripts/bench_query.py --lake data/lake --runs 5 --out docs/perf.md
 
 metrics:  ## 42 个指标可执行性校验
 	python -m semantic.cli --lake data/lake --date 2026-01-30 --start 2026-01-24
