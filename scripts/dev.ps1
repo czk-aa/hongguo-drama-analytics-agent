@@ -1,4 +1,4 @@
-# Windows 下的 Makefile 替代：pwsh scripts/dev.ps1 <command>
+﻿# Windows 下的 Makefile 替代：pwsh scripts/dev.ps1 <command>
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
