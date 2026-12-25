@@ -34,6 +34,67 @@ MODE_LABELS = {
     "weighted": "区间口径",
 }
 
+# 维度值是内部 ID 时，展示层换成可读名称。
+# 只在有 lake 且维表可读时生效；取不到就原样返回 ID，不影响看板可用性。
+LABEL_SOURCES: dict[str, tuple[str, str, str]] = {
+    "drama_id": ("dwd_dim_drama", "drama_id", "drama_name"),
+}
+
+
+@lru_cache(maxsize=4)
+def _dim_labels(lake: str, dim: str, signature: tuple[str, int]) -> dict[Any, str]:
+    """读取维表构造 {ID: 名称}。signature 用 (最新文件, 行数) 做缓存键，数据更新后自动失效。"""
+    table, key_col, label_col = LABEL_SOURCES[dim]
+    pattern = Path(lake) / "dwd" / table / "**" / "*.parquet"
+    sql = (
+        f"SELECT {key_col} AS k, any_value({label_col}) AS name "
+        f"FROM read_parquet('{pattern.as_posix()}', hive_partitioning=true) "
+        f"WHERE {label_col} IS NOT NULL AND {label_col} <> '' GROUP BY {key_col}"
+    )
+    try:
+        import duckdb
+
+        con = duckdb.connect()
+        try:
+            rows = con.execute(sql).fetchall()
+        finally:
+            con.close()
+    except Exception:  # 维表缺失时降级为显示 ID，不能让看板因此 500
+        return {}
+    return {row[0]: row[1] for row in rows}
+
+
+def _label_resolver(lake: str | Path | None, dim: str):
+    """返回一个 value -> 展示名 的函数；dim 无映射或 lake 为空时返回 None。"""
+    if lake is None or dim not in LABEL_SOURCES:
+        return None
+    table = LABEL_SOURCES[dim][0]
+    files = sorted((Path(lake) / "dwd" / table).rglob("*.parquet"))
+    if not files:
+        return None
+    signature = (str(files[-1]), len(files))
+    mapping = _dim_labels(str(lake), dim, signature)
+    if not mapping:
+        return None
+
+    def resolve(value: Any) -> str | None:
+        if value in mapping:
+            return mapping[value]
+        # 取数层可能把 ID 带回字符串，做一次宽松匹配
+        for key in (str(value), _as_int(value)):
+            if key in mapping:
+                return mapping[key]
+        return None
+
+    return resolve
+
+
+def _as_int(value: Any) -> int | None:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return None
+
 
 def load_config(path: str | Path | None = None) -> list[dict[str, Any]]:
     doc = yaml.safe_load(Path(path or CONFIG_PATH).read_text(encoding="utf-8")) or {}
@@ -179,10 +240,12 @@ def _table(
     end: str,
     days: int,
     filters: dict[str, Any] | None = None,
+    lake: str | Path | None = None,
 ) -> dict[str, Any]:
     dim = str(spec["dim"])
     limit = int(spec.get("limit", 10))
     mode = str(spec.get("mode", "total"))
+    resolve = _label_resolver(lake, dim)
 
     merged: dict[Any, dict[str, Any]] = {}
     columns: list[dict[str, Any]] = []
@@ -216,6 +279,18 @@ def _table(
         :limit
     ]
 
+    # 展示名与取数键分离：dim 换成可读名（前端 row[dim] 直接展示），
+    # 另给 dim_raw 保留原始 ID，避免审计/回查时只剩名称。
+    labels: dict[str, str] = {}
+    if resolve is not None:
+        for row in ordered:
+            raw = row[dim]
+            label = resolve(raw)
+            if label:
+                labels[str(raw)] = label
+                row["dim_raw"] = raw
+                row[dim] = label
+
     return {
         "title": spec.get("title", "明细"),
         "dim": dim,
@@ -225,6 +300,7 @@ def _table(
         "limit": limit,
         "sqls": sqls,
         "footnotes": footnotes,
+        "label_resolved": bool(labels),
     }
 
 
@@ -483,7 +559,7 @@ def build_dashboard(
             for item in spec.get("trends", [])
         ],
         "tables": [
-            _table(con, metrics, item, start, end, days, filters=filters)
+            _table(con, metrics, item, start, end, days, filters=filters, lake=lake)
             for item in spec.get("tables", [])
         ],
         "prediction": prediction,
