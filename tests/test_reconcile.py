@@ -15,9 +15,8 @@ import pytest
 
 from datagen.writer import ParquetLake
 from transform.quality import RULES
-from transform.reconcile import _register
 from transform.reconcile import RULES as RECONCILE_RULES
-from transform.reconcile import check_rule, run, to_frame
+from transform.reconcile import _register, check_rule, run, to_frame
 
 
 def _dws_row(drama_id: int, genre: str, play: int) -> dict:
