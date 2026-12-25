@@ -4,7 +4,7 @@
 .DEFAULT_GOAL := help
 COMPOSE := docker compose
 
-.PHONY: help up up-core down clean reset ps health logs topics gen seed rules transform gate lineage metrics snapshot validate ingest-templates agent web demo eval predict anomaly report coverage test lint ci
+.PHONY: help up up-core down clean reset ps health logs topics gen seed rules transform gate lineage metrics snapshot validate ingest-templates collect agent web demo eval predict anomaly report coverage test lint ci
 
 help:  ## 显示可用命令
 	@echo "up        启动全栈（含 Airflow）"
@@ -25,6 +25,7 @@ help:  ## 显示可用命令
 	@echo "snapshot  打印核心指标快照"
 	@echo "validate  校验指标字典"
 	@echo "ingest-templates 生成真实数据导入模板（13 张 ODS 表）"
+	@echo "collect   采集官网公开元数据 -> ods_drama/ods_episode（无登录态）"
 	@echo "agent     自然语言问数（Agent，示例 q=\"最近7天各渠道的完播率\"）"
 	@echo "web       启动对话工作台 http://127.0.0.1:8000"
 	@echo "demo      一键演示：seed 后启动工作台"
@@ -96,6 +97,9 @@ validate:  ## 校验指标字典
 
 ingest-templates:  ## 生成真实数据导入模板
 	python -m ingest.cli template --out ingest/templates
+
+collect:  ## 采集官网公开元数据并落湖：make collect pages=3
+	python -m collect.cli --out data/inbox --pages $(or $(pages),3) --max-episodes 100 --load --lake data/lake
 
 agent:  ## 自然语言问数：make agent q="最近7天各渠道的完播率"
 	python -m agent.cli --lake data/lake "$(q)"

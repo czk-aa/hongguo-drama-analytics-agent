@@ -2,7 +2,7 @@
 # 用法示例：pwsh scripts/dev.ps1 up-core
 param(
     [Parameter(Mandatory = $true)]
-    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'snapshot-pack', 'snapshot-restore', 'lake-verify', 'bootstrap', 'ingest-sample', 'ingest-rehearsal', 'validate', 'ingest-templates', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
+    [ValidateSet('up', 'up-core', 'down', 'clean', 'reset', 'ps', 'health', 'topics', 'gen', 'seed', 'rules', 'transform', 'gate', 'lineage', 'metrics', 'snapshot', 'snapshot-pack', 'snapshot-restore', 'lake-verify', 'bootstrap', 'ingest-sample', 'ingest-rehearsal', 'validate', 'ingest-templates', 'collect', 'agent', 'web', 'demo', 'eval', 'predict', 'anomaly', 'report', 'coverage', 'test', 'lint', 'ci')]
     [string]$Command,
     [string]$Question
 )
@@ -96,6 +96,7 @@ switch ($Command) {
     }
     'validate'  { & python scripts/validate_metrics.py --summary }
     'ingest-templates' { & python -m ingest.cli template --out ingest/templates }
+    'collect'          { & python -m collect.cli --out data/inbox --pages 3 --max-episodes 100 --load --lake data/lake }
     'ingest-sample'    { & python scripts/export_ingest_sample.py --lake data/lake --out data/inbox/sample --days 3 --force }
     'ingest-rehearsal' { & python -m scripts.ingest_rehearsal --fresh }
     'agent'     {

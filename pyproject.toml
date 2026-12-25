@@ -20,6 +20,7 @@ known-first-party = [
     "agent",
     "anomaly",
     "api",
+    "collect",
     "dashboards",
     "datagen",
     "ingest",
