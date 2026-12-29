@@ -13,7 +13,7 @@ uvicorn>=0.29
 # 智能体：编排、SQL AST 校验、模型接入
 langgraph>=0.2
 sqlglot>=25.0
-openai>=1.40
+openai>=3.76.1
 
 # 爆款预测：交叉验证与特征工程
 scikit-learn>=1.4
